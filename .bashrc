@@ -39,14 +39,19 @@ fi
 
 config() { command git --git-dir="$HOME/.dotfiles" --work-tree="$HOME" "$@"; }
 alias gs='git status -sb' gd='git diff' gds='git diff --staged' gl='git log --oneline --decorate --graph --max-count=15'
+alias g='git' gc='git commit' gb='git branch --show-current'
 alias gf='git fetch --prune' ga='git add -p' gp='git push' ta='tmux attach || tmux new'
 alias ..='cd ..' ...='cd ../..' ....='cd ../../..' .....='cd ../../../..'
-mkcd() { [[ $# == 1 ]] && mkdir -p -- "$1" && cd -- "$1"; }
+mkcd() {
+  [[ $# == 1 && -n $1 ]] || { printf 'usage: mkcd directory\n' >&2; return 2; }
+  mkdir -p -- "$1" && cd -- "$1"
+}
 extract() {
   [[ $# == 1 && -f $1 ]] || { printf 'usage: extract archive\n' >&2; return 2; }
   case $1 in
     *.tar.gz|*.tgz|*.tar.bz2|*.tar.xz|*.tar) tar -xf "$1" ;;
     *.zip) unzip "$1" ;;
+    *.rar) unrar x -idq "$1" ;;
     *) printf 'Unsupported archive: %s\n' "$1" >&2; return 2 ;;
   esac
 }
@@ -67,6 +72,8 @@ paste() {
   elif [[ -n ${DISPLAY:-} ]] && command -v xsel >/dev/null; then xsel --clipboard --output
   else printf 'paste: no clipboard backend\n' >&2; return 127; fi
 }
+clipcopy() { copy "$@"; }
+clippaste() { paste "$@"; }
 if ! command -v watch >/dev/null 2>&1; then
   watch() (
     local interval=2

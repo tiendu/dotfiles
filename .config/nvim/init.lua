@@ -153,6 +153,14 @@ map("n", "<Esc>", "<Cmd>nohlsearch<CR>", map_opts)
 -- Fast Escape
 map("i", "jk", "<Esc>", map_opts)
 
+-- Move lines, matching Vim's shortcuts.
+map("n", "<A-j>", ":m .+1<CR>==", map_opts)
+map("n", "<A-k>", ":m .-2<CR>==", map_opts)
+map("i", "<A-j>", "<Esc>:m .+1<CR>==gi", map_opts)
+map("i", "<A-k>", "<Esc>:m .-2<CR>==gi", map_opts)
+map("x", "<A-j>", ":m '>+1<CR>gv=gv", map_opts)
+map("x", "<A-k>", ":m '<-2<CR>gv=gv", map_opts)
+
 -- Quickfix
 map("n", "<leader>co", "<Cmd>copen<CR>", map_opts)
 map("n", "<leader>cc", "<Cmd>cclose<CR>", map_opts)

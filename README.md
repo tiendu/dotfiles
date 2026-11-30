@@ -43,11 +43,13 @@ Set-Content -LiteralPath $PROFILE -Value '. "$HOME/.config/powershell/Microsoft.
   list files instead. Interactive selection is intended for ordinary filenames
   (newlines in filenames are not supported by every shell implementation).
 - `..`, `...`, `....`, `.....`: move up one, two, three or four directory levels.
-- `mkcd`, `extract`, `watch`, `config`, `path_entries`, `ports`; Bash/Zsh `copy` and `paste`, PowerShell
-  `clipcopy` and `clippaste` (do not shadow its built-in `copy` alias).
-  Example: `watch { Get-Process } -Interval 2` in PowerShell.
-- Clipboard commands require a working local OS clipboard backend. For SSH,
-  use tmux's OSC 52 copy mode with a compatible terminal.
+- `mkcd`, `extract`, `watch`, `config`, `path_entries`, `ports`, `clipcopy`,
+  and `clippaste` are available across shells. Bash/Zsh also keep `copy` and
+  `paste`; PowerShell retains its built-in `copy` alias. PowerShell uses native
+  parameter syntax (e.g. `watch { Get-Process } -Interval 2`).
+- Zsh keeps native Vi `p`/`P` registers and Ctrl+V literal insertion. Clipboard
+  commands require a working local OS clipboard backend. For SSH, use tmux's
+  OSC 52 copy mode with a compatible terminal.
 - Optional: fzf (shell integration requires 0.48+), fd, zoxide, eza, ripgrep,
   bat, jq. Install independently if desired; no automatic installs.
 - The prompt never calls Git. `≡` counts immediate files, `□` counts immediate
@@ -80,15 +82,27 @@ Set-Content -LiteralPath $PROFILE -Value '. "$HOME/.config/powershell/Microsoft.
 
 Vim/Neovim keep relative line numbers, `jk`, native completion, persistent undo,
 whitespace visibility, native matching-bracket highlighting and explicit saves.
-Neovim keeps quickfix, netrw, syntax colors and optional ripgrep. No automatic
-save or whitespace rewrite.
-For sensitive files, use `:setlocal noundofile` before editing.
+Both use 2-space defaults, 4-space Python indentation, hard tabs for Make/Go,
+Alt+J/K to move lines, Esc to clear search, Space+W/Q/X for save/quit, and
+Space+C followed by O/C/N/P for quickfix open/close/next/previous. Use `:grep`
+with ripgrep when installed. Neovim retains native EditorConfig support where
+available, yank feedback and dedicated TODO/trailing-whitespace highlighting.
+No automatic save or whitespace rewrite. For sensitive files, use
+`:setlocal noundofile` before editing.
 
 tmux retains Vi copy mode, Ctrl-A, pane navigation/resize, synchronized panes,
 session picker and popup (Ctrl-A then Ctrl-G), OSC 52 and large scrollback.
+A red SYNC warning stays visible while synchronized panes are enabled.
 Use tmux 3.2+; Ghostty retains the cursor shader and appearance settings.
 
 ## Checks
+
+From a regular clone, run `bash tests/check.sh` (missing optional programs are
+reported as skips). Run `pwsh -NoProfile -File tests/profile.ps1` for PowerShell.
+GitHub Actions runs the checks on Linux, macOS and Windows. For a local startup
+baseline, run `bash tests/benchmark.sh` from the clone; results depend on the
+machine, filesystem and available optional tools. These scripts do not install
+anything or modify your actual home directory.
 
 ```sh
 bash -n ~/.bashrc

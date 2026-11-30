@@ -5,13 +5,14 @@ set hlsearch                        " Highlight search results
 set incsearch                       " Incremental search
 set ignorecase                      " Ignore case in search patterns
 set smartcase                       " Override ignorecase if search pattern contains uppercase
-set noexpandtab                     " Use actual tab characters
-set tabstop=4                       " A tab equals 4 spaces visually
-set shiftwidth=4                    " Auto-indent uses 4 spaces width
-set softtabstop=4                   " Tab in insert mode uses 4 spaces
+set expandtab                       " Default to spaces; filetypes may override
+set tabstop=2 shiftwidth=2 softtabstop=2
+set backspace=indent,eol,start
 set nowrap                          " Disable line wrapping
 set cursorline                      " Highlight the current line
-set clipboard=unnamedplus           " Use system clipboard for yanking and pasting
+if has('clipboard')
+  set clipboard=unnamedplus         " Use system clipboard when supported
+endif
 
 " Enable list mode to show whitespace characters
 set list
@@ -23,26 +24,30 @@ set listchars=tab:▸\ ,trail:·,extends:>,precedes:<,eol:↴
 " Set the leader key to space
 let mapleader=" "
 
-" Save and quit
+" Save, quit, clear search, and navigate quickfix.
 nnoremap <leader>w :w<CR>
 nnoremap <leader>q :q<CR>
+nnoremap <leader>x :wq<CR>
+nnoremap <silent> <Esc> :nohlsearch<CR>
+nnoremap <silent> <leader>co :copen<CR>
+nnoremap <silent> <leader>cc :cclose<CR>
+nnoremap <silent> <leader>cn :cnext<CR>
+nnoremap <silent> <leader>cp :cprev<CR>
+if executable('rg')
+  set grepprg=rg\ --vimgrep\ --smart-case
+  set grepformat=%f:%l:%c:%m
+endif
 
 " Move lines up and down
 nnoremap <A-j> :m .+1<CR>==
 nnoremap <A-k> :m .-2<CR>==
 inoremap <A-j> <Esc>:m .+1<CR>==gi
 inoremap <A-k> <Esc>:m .-2<CR>==gi
-vnoremap <A-j> :m '>+1<CR>gv=gv
-vnoremap <A-k> :m '<-2<CR>gv=gv
+xnoremap <A-j> :m '>+1<CR>gv=gv
+xnoremap <A-k> :m '<-2<CR>gv=gv
 
-" Map keys to Esc
+" Map keys to Esc; keep native Insert-mode control keys.
 inoremap jk <Esc>
-
-" Navigate in insert mode
-inoremap <C-k> <Esc>ka
-inoremap <C-j> <Esc>ja
-inoremap <C-h> <Esc>ha
-inoremap <C-l> <Esc>la
 
 " Enable the status line
 set laststatus=2
@@ -70,6 +75,11 @@ if has('persistent_undo')
 endif
 syntax on
 filetype plugin indent on
+augroup dotfiles_indentation
+  autocmd!
+  autocmd FileType python setlocal expandtab tabstop=4 shiftwidth=4 softtabstop=4
+  autocmd FileType make,go setlocal noexpandtab tabstop=4 shiftwidth=4 softtabstop=0
+augroup END
 
 " Native matchparen: visual feedback only; no automatic insertion.
 highlight MatchParen ctermfg=Green ctermbg=NONE cterm=bold,underline guifg=#00FF00 guibg=NONE gui=bold,underline

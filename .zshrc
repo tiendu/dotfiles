@@ -39,6 +39,8 @@ else
   else
     alias ls="ls --color=auto"
   fi
+  alias ll="ls -l"
+  alias la="ls -la"
 fi
 
 if [[ $- == *i* ]] && command -v zoxide >/dev/null; then
@@ -54,8 +56,9 @@ if [[ $- == *i* ]]; then
   alias e='$EDITOR'
   alias h='fc -ln 1'
   alias ta='tmux attach || tmux new'
-  alias config='command git --git-dir=$HOME/.dotfiles/ --work-tree=$HOME'
 fi
+unalias config 2>/dev/null || :
+config() { command git --git-dir="$HOME/.dotfiles" --work-tree="$HOME" "$@"; }
 
 ##### Minimal safe git aliases
 alias g='git'
@@ -133,95 +136,19 @@ if [[ $- == *i* ]]; then
   alias copy='clipcopy'
 fi
 
-# Shared result from _clip_read.
-typeset -g _clip_text=""
-
-# Internal clipboard reader used by ZLE widgets.
-# The marker preserves trailing newlines through command substitution.
-_clip_read() {
-  local marker=$'\x1f'
-  local output rc
-
-  if ! _clip_available; then
-    return 127
-  fi
-
-  output="$(
-    command "${_clip_paste_cmd[@]}" 2>/dev/null
-    rc=$?
-    print -rn -- "$marker"
-    exit "$rc"
-  )" || return 1
-
-  _clip_text="${output%$marker}"
-}
-
-##### Clipboard ZLE widgets
-if [[ $- == *i* ]] && _clip_available; then
-  _paste_clip_here() {
-    if ! _clip_read; then
-      zle -M "Clipboard read failed"
-      return 1
-    fi
-
-    LBUFFER+="$_clip_text"
-  }
-
-  # Vi p: paste after the character under the cursor.
-  _paste_clip_after() {
-    if ! _clip_read; then
-      zle -M "Clipboard read failed"
-      return 1
-    fi
-
-    [[ -n $_clip_text ]] || return 0
-
-    if [[ -n $RBUFFER ]]; then
-      LBUFFER+="${RBUFFER[1]}"
-      RBUFFER="${RBUFFER[2,-1]}"
-    fi
-
-    LBUFFER+="$_clip_text"
-    zle backward-char
-  }
-
-  # Vi P: paste before the character under the cursor.
-  _paste_clip_before() {
-    if ! _clip_read; then
-      zle -M "Clipboard read failed"
-      return 1
-    fi
-
-    [[ -n $_clip_text ]] || return 0
-
-    LBUFFER+="$_clip_text"
-    zle backward-char
-  }
-
-  zle -N _paste_clip_here
-  zle -N _paste_clip_after
-  zle -N _paste_clip_before
-
-  bindkey -M vicmd 'p' _paste_clip_after
-  bindkey -M vicmd 'P' _paste_clip_before
-  bindkey -M viins '^V' _paste_clip_here
-fi
-
 ##### Tiny helpers
 mkcd() {
-  [[ -n $1 ]] || return 1
+  [[ $# == 1 && -n $1 ]] || { print -u2 -- 'usage: mkcd directory'; return 2; }
   mkdir -p -- "$1" && cd -- "$1"
 }
 
 extract() {
-  [[ -f $1 ]] || { echo "Not a file: $1"; return 1; }
-  case "$1" in
-    *.tar.bz2) tar xjf "$1" ;;
-    *.tar.gz)  tar xzf "$1" ;;
-    *.zip)     unzip -q "$1" ;;
-    *.tar.xz)  tar xJf "$1" ;;
-    *.rar)     unrar x -idq "$1" ;;
-    *) echo "Unknown archive"; return 1 ;;
+  [[ $# == 1 && -f $1 ]] || { print -u2 -- 'usage: extract archive'; return 2; }
+  case $1 in
+    *.tar.gz|*.tgz|*.tar.bz2|*.tar.xz|*.tar) tar -xf "$1" ;;
+    *.zip) unzip "$1" ;;
+    *.rar) unrar x -idq "$1" ;;
+    *) print -u2 -- "Unsupported archive: $1"; return 2 ;;
   esac
 }
 
@@ -335,6 +262,10 @@ setopt NO_CLOBBER RM_STAR_WAIT NO_BEEP
 ##### Vim mode & Keybinds
 bindkey -v
 KEYTIMEOUT=25
+# Preserve native Vi registers, including when reloading an older config.
+bindkey -M vicmd 'p' vi-put-after
+bindkey -M vicmd 'P' vi-put-before
+bindkey -M viins '^V' vi-quoted-insert
 
 autoload -Uz up-line-or-search down-line-or-search
 bindkey -M viins '^P' up-line-or-search
@@ -877,7 +808,14 @@ _finish() { POSTDISPLAY=''; region_highlight=(); _highlight_valid=0; }
 add-zle-hook-widget line-pre-redraw _redraw
 add-zle-hook-widget line-finish _finish
 
-paste() { _clip_available && command "${_clip_paste_cmd[@]}"; }
+clippaste() {
+  if ! _clip_available; then
+    print -u2 -- 'paste: no clipboard backend (use tmux copy mode over SSH)'
+    return 127
+  fi
+  command "${_clip_paste_cmd[@]}"
+}
+paste() { clippaste "$@"; }
 path_entries() { print -rl -- "${path[@]}"; }
 ports() {
   if (( $+commands[ss] )); then ss -lntup
