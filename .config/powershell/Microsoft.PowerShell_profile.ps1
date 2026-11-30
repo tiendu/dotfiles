@@ -95,21 +95,57 @@ function ports {
     }
 }
 
-function ff {
-    param([string]$Root = '.')
-    if (-not (Get-Command fzf -CommandType Application -ErrorAction SilentlyContinue)) {
-        Get-ChildItem -LiteralPath $Root -File -Recurse
+# List matching paths; optional fd/fdfind only accelerates discovery.
+function Find-DotfilePaths {
+    param([string]$Kind, [string]$Pattern = '', [string]$Root = '.')
+    $rootItem = Get-Item -LiteralPath $Root -Force -ErrorAction Stop
+    if (-not ($rootItem -is [IO.DirectoryInfo])) { throw 'Expected a filesystem directory' }
+    $finder = Get-Command fd, fdfind -CommandType Application -ErrorAction SilentlyContinue | Select-Object -First 1
+    if ($finder) {
+        $matchArgs = if ($Pattern.Length) { @("--fixed-strings", "--", $Pattern) } else { @("--", ".") }
+        & $finder.Source --hidden --no-ignore --exclude .git --ignore-case --color never --type $Kind @matchArgs $rootItem.FullName |
+            ForEach-Object { $_.TrimEnd([char[]]@('/', '\')) }
+        if ($LASTEXITCODE -ne 0) { throw "File discovery failed: $LASTEXITCODE" }
         return
     }
-    if (Get-Command fd -CommandType Application -ErrorAction SilentlyContinue) {
-        $file = & fd -t f . $Root | & fzf
-    } else {
-        $file = Get-ChildItem -LiteralPath $Root -File -Recurse |
-            ForEach-Object FullName | & fzf
+    # Traverse without following symlinks or reparse points, and prune .git.
+    $pending = [Collections.Generic.Stack[string]]::new()
+    $pending.Push($rootItem.FullName)
+    while ($pending.Count) {
+        $dir = $pending.Pop()
+        foreach ($item in Get-ChildItem -LiteralPath $dir -Force -ErrorAction Continue) {
+            if ($item.Name -ceq '.git' -or ($item.Attributes -band [IO.FileAttributes]::ReparsePoint)) { continue }
+            if ($item.PSIsContainer) { $pending.Push($item.FullName) }
+            if (($Kind -eq 'd') -eq $item.PSIsContainer -and
+                $item.Name.IndexOf($Pattern, [StringComparison]::OrdinalIgnoreCase) -ge 0) {
+                $item.FullName
+            }
+        }
     }
-    if ($file -and $env:EDITOR) {
-        & $env:EDITOR -- $file
+}
+
+function ff {
+    param([string]$Pattern = '', [string]$Root = '.')
+    if ($args.Count) { throw 'usage: ff [pattern] [root]' }
+    Find-DotfilePaths f $Pattern $Root
+}
+
+function fdir {
+    param([string]$Pattern = '', [string]$Root = '.')
+    if ($args.Count) { throw 'usage: fdir [pattern] [root]' }
+    Find-DotfilePaths d $Pattern $Root
+}
+
+function bak {
+    param([string]$Path)
+    if (-not $Path -or $args.Count) { throw 'usage: bak file' }
+    $file = Get-Item -LiteralPath $Path -Force -ErrorAction Stop
+    if (-not ($file -is [IO.FileInfo]) -or ($file.Attributes -band [IO.FileAttributes]::ReparsePoint)) {
+        throw 'bak expects a regular file, not a directory or symlink'
     }
+    $dest = $file.FullName + '.' + (Get-Date -Format 'yyyyMMdd-HHmmss') + '.bak'
+    [IO.File]::Copy($file.FullName, $dest, $false)
+    $dest
 }
 
 if (Get-Command zoxide -CommandType Application -ErrorAction SilentlyContinue) {

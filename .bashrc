@@ -94,14 +94,50 @@ if command -v fzf >/dev/null 2>&1; then
   _fzf_init=$(fzf --bash 2>/dev/null) && eval "$_fzf_init"
   unset _fzf_init
 fi
-ff() {
-  local root=${1:-.} file
-  if command -v fzf >/dev/null 2>&1; then
-    if command -v fd >/dev/null 2>&1; then file=$(fd -0 -t f . "$root" | fzf --read0 --print0 | tr -d '\000') || return
-    else file=$(find "$root" -type f -print | fzf) || return; fi
-    [[ -n $file ]] && "$EDITOR" -- "$file"
-  else find "$root" -type f; fi
-}
+# List matching paths; optional fd/fdfind only accelerates discovery.
+_find_paths() (
+  set -o pipefail
+  local kind=$1 pattern root finder=''
+  shift
+  if (( $# > 2 )); then
+    printf 'usage: %s [pattern] [root]\n' "$([[ $kind == f ]] && printf ff || printf fdir)" >&2
+    return 2
+  fi
+  pattern=${1:-}
+  root=${2:-.}
+  root=$(builtin cd -- "$root" >/dev/null && pwd -P) || return 1
+  if command -v fd >/dev/null 2>&1; then finder=fd
+  elif command -v fdfind >/dev/null 2>&1; then finder=fdfind; fi
+  if [[ -n $finder ]]; then
+    command "$finder" --hidden --no-ignore --exclude .git --ignore-case --fixed-strings --color never --type "$kind" -- "$pattern" "$root" | sed 's:/$::'
+  else
+    # Escape find's glob metacharacters; the user supplies a literal substring.
+    pattern=$(printf '%s' "$pattern" | sed 's/[][\*?\\]/\\&/g') || return 1
+    command find "$root" -mindepth 1 -name .git -prune -o -type "$kind" -iname "*$pattern*" -print
+  fi
+)
+ff() { _find_paths f "$@"; }
+fdir() { _find_paths d "$@"; }
+
+bak() (
+  if (( $# != 1 )) || [[ ! -f $1 || -L $1 ]]; then
+    printf 'usage: bak file (regular file, not a symlink)\n' >&2
+    return 2
+  fi
+  local src=$1 stamp dest
+  stamp=$(date '+%Y%m%d-%H%M%S') || return 1
+  dest=$src.$stamp.bak
+  # Reserve the name without clobbering an existing file or symlink.
+  if [[ -e $dest || -L $dest ]] || ! (umask 077; set -C; : > "$dest") 2>/dev/null; then
+    printf 'bak: cannot create %s (already exists or not writable)\n' "$dest" >&2
+    return 1
+  fi
+  if ! command cp -p -- "$src" "$dest"; then
+    command rm -f -- "$dest"
+    return 1
+  fi
+  printf '%s\n' "$dest"
+)
 
 path_entries() { printf '%s\n' "$PATH" | tr ':' '\n'; }
 ports() {

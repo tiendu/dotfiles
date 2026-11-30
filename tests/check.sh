@@ -44,6 +44,7 @@ bash --noprofile --norc -ic '
   COLUMNS=100; _render_prompt || exit 1
   [[ $PS1 == *"❯"* ]] || exit 1
   tar -czf archive.tgz file && rm -f file && extract archive.tgz && [[ $(cat file) == abc ]] || exit 1
+  source "$1/tests/files.sh" || exit 1
   exit 0
 ' bash "$root"
 printf 'PASS: Bash syntax/startup/helpers\n'
@@ -70,6 +71,7 @@ if command -v zsh >/dev/null 2>&1; then
     COLUMNS=100; _update_prompt || exit 1
     [[ $PROMPT == *"❯"* ]] || exit 1
     tar -czf archive.tgz file && rm -f file && extract archive.tgz && [[ $(cat file) == abc ]] || exit 1
+    source "$1/tests/files.sh" || exit 1
     exit 0
   ' zsh "$root"
   printf 'PASS: Zsh syntax/startup/helpers/native bindings\n'

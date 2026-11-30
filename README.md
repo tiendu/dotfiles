@@ -17,13 +17,10 @@ git --git-dir="$HOME/.dotfiles" --work-tree="$HOME" config --local status.showUn
 `config status`, `config diff` and `config add` manage the bare repository.
 Bash login shells must source `~/.bashrc` if they do not already do so.
 PowerShell 7 on Linux/macOS normally reads `~/.config/powershell/Microsoft.PowerShell_profile.ps1`;
-check `$PROFILE` if using a custom configuration location. On Windows, back up
-any existing profile, then create a loader at the actual `$PROFILE` path:
+check `$PROFILE` if using a custom configuration location.
 
-```powershell
-New-Item -ItemType Directory -Force -Path (Split-Path -Parent $PROFILE) | Out-Null
-Set-Content -LiteralPath $PROFILE -Value '. "$HOME/.config/powershell/Microsoft.PowerShell_profile.ps1"'
-```
+**Windows:** Follow the [PowerShell 7 setup guide](docs/windows.md) for WinGet,
+installation, profile loading, optional tools and recovery.
 
 ## Shells
 
@@ -39,9 +36,17 @@ Set-Content -LiteralPath $PROFILE -Value '. "$HOME/.config/powershell/Microsoft.
 - PowerShell: PSReadLine incremental history, syntax colors, history predictions,
   Tab menu completion, Ctrl+R, F1 and Alt+E when available. No external modules
   required beyond PSReadLine, normally bundled with PowerShell 7. Use 7.2+.
-- `ff [root]`: choose a file with fzf and open it in your editor; without fzf,
-  list files instead. Interactive selection is intended for ordinary filenames
-  (newlines in filenames are not supported by every shell implementation).
+- `ff [pattern] [root]` and `fdir [pattern] [root]`: list matching file and
+  directory paths, one per line. Search the current directory by default;
+  use `ff nginx /etc`, `fdir config`, or `ff "" /etc` to list all files there.
+  Matching is a case-insensitive literal substring of the entry name. Hidden
+  and ignored entries are included except `.git`; symlinks are not followed.
+  Prefer `fd` or Debian/Ubuntu's `fdfind`, then native `find` on Unix or
+  PowerShell filesystem traversal. No editor, directory change or fzf needed.
+  Output is intended for ordinary filenames (embedded newlines are ambiguous).
+- `bak file`: copy one regular file alongside the original using the suffix
+  `.YYYYMMDD-HHMMSS.bak`. Preserve file metadata where supported. Reject
+  directories and symlinks; refuse to overwrite a backup with the same timestamp.
 - `..`, `...`, `....`, `.....`: move up one, two, three or four directory levels.
 - `mkcd`, `extract`, `watch`, `config`, `path_entries`, `ports`, `clipcopy`,
   and `clippaste` are available across shells. Bash/Zsh also keep `copy` and
@@ -50,7 +55,7 @@ Set-Content -LiteralPath $PROFILE -Value '. "$HOME/.config/powershell/Microsoft.
 - Zsh keeps native Vi `p`/`P` registers and Ctrl+V literal insertion. Clipboard
   commands require a working local OS clipboard backend. For SSH, use tmux's
   OSC 52 copy mode with a compatible terminal.
-- Optional: fzf (shell integration requires 0.48+), fd, zoxide, eza, ripgrep,
+- Optional: fzf (shell integration requires 0.48+), fd/fdfind, zoxide, eza, ripgrep,
   bat, jq. Install independently if desired; no automatic installs.
 - The prompt never calls Git. `≡` counts immediate files, `□` counts immediate
   directories, and the size is the combined apparent size of those files.
