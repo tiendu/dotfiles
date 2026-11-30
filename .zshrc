@@ -15,7 +15,6 @@ export LESS='-iMQRFX'
 
 ##### Tunables
 typeset -gi ZSH_HL_MAX_LEN=${ZSH_HL_MAX_LEN:-1000}
-typeset -gi ZSH_AP_MAX_LEN=${ZSH_AP_MAX_LEN:-4000}
 
 ##### Path
 typeset -Ug path fpath manpath
@@ -721,105 +720,6 @@ _custom_highlight() {
 }
 
 autoload -Uz add-zle-hook-widget
-
-##### Autopair
-if [[ $- == *i* ]]; then
-  _ap_is_word()     { [[ -n $1 && $1 == [[:alnum:]_] ]]; }
-  _ap_is_closer()   { [[ -n $1 && $1 == [\)\]\}] ]]; }
-  _ap_is_hardstop() { [[ -n $1 && $1 == [\\.=] ]]; }
-  _ap_is_boundary() { [[ -z $1 || $1 == [[:space:][:punct:]] ]]; }
-  _ap_is_pathstart(){ [[ -n $1 && $1 == [/~] ]]; }
-
-  _autopair_open() {
-    (( ${#BUFFER} > ZSH_AP_MAX_LEN )) && { LBUFFER+="$1"; return; }
-
-    local key="$1" close="$2" mode="${3:-boundary}"
-    local prev="${LBUFFER[-1]-}" next="${RBUFFER[1]-}"
-
-    if [[ $prev == \\ || ( -n "$COMPSYS" && ( $WIDGET == menu-* || $PENDING -gt 0 ) ) ]]; then
-      LBUFFER+="$key"
-      return
-    fi
-
-    if [[ $next == "$key" ]]; then
-      zle forward-char
-      return
-    fi
-
-    if [[ $key == \' || $key == \" ]]; then
-      if [[ $prev == "=" ]]; then
-        if _ap_is_boundary "$next"; then
-          LBUFFER+="$key$close"
-          zle backward-char
-          return
-        else
-          LBUFFER+="$key"
-          return
-        fi
-      fi
-
-      if _ap_is_word "$next" || _ap_is_word "$prev" || _ap_is_closer "$prev"; then
-        LBUFFER+="$key"
-        return
-      fi
-    fi
-
-    if _ap_is_hardstop "$prev"; then
-      LBUFFER+="$key"
-      return
-    fi
-
-    if _ap_is_pathstart "$next"; then
-      LBUFFER+="$key"
-      return
-    fi
-
-    if [[ $mode == always ]]; then
-      LBUFFER+="$key$close"
-      zle backward-char
-      return
-    fi
-
-    if [[ $mode == boundary ]]; then
-      if ! _ap_is_closer "$prev"; then
-        if _ap_is_boundary "$prev" && _ap_is_boundary "$next"; then
-          LBUFFER+="$key$close"
-          zle backward-char
-          return
-        fi
-      fi
-    fi
-
-    LBUFFER+="$key"
-  }
-
-  _autopair_backspace() {
-    if [[ -n $LBUFFER && -n $RBUFFER ]]; then
-      local l="${LBUFFER[-1]}" r="${RBUFFER[1]}"
-      case "$l$r" in
-        "''"|'""')
-          LBUFFER=${LBUFFER[1,-2]}
-          RBUFFER=${RBUFFER[2,-1]}
-          return
-          ;;
-      esac
-    fi
-
-    zle backward-delete-char
-  }
-
-  _ap_apos() { _autopair_open $'\'' $'\'' boundary; }
-  _ap_quot() { _autopair_open $'"'  $'"'  boundary; }
-
-  zle -N _ap_apos
-  zle -N _ap_quot
-  zle -N _autopair_backspace
-
-  bindkey -M viins "'"  _ap_apos
-  bindkey -M viins '"'  _ap_quot
-  bindkey -M viins $'\x7f' _autopair_backspace
-  bindkey -M viins $'\x08' _autopair_backspace
-fi
 
 ##### Interactive-only setup
 if [[ $- == *i* ]]; then

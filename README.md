@@ -31,7 +31,7 @@ Set-Content -LiteralPath $PROFILE -Value '. "$HOME/.config/powershell/Microsoft.
   prefix (Up/Down), case-insensitive completion and directory-aware prompts.
 - Bash: native Readline, history sync, optional system bash-completion.
   Older Readline versions may not display mode labels. No custom syntax parser.
-- Zsh: native completion, shared history, command highlighting, quote pairing,
+- Zsh: native completion, shared history, command highlighting,
   recent history suggestions (Right Arrow accepts at end of line). No plugins.
 - PowerShell: PSReadLine incremental history, syntax colors, history predictions,
   Tab menu completion, Ctrl+R, F1 and Alt+E when available. No external modules
@@ -76,7 +76,7 @@ Set-Content -LiteralPath $PROFILE -Value '. "$HOME/.config/powershell/Microsoft.
 ## Editors and terminal
 
 Vim/Neovim keep relative line numbers, `jk`, native completion, persistent undo,
-whitespace visibility and explicit saves. Neovim keeps quote pairing, quickfix,
+whitespace visibility and explicit saves. Neovim keeps quickfix,
 netrw, syntax colors and optional ripgrep. No automatic save or whitespace rewrite.
 For sensitive files, use `:setlocal noundofile` before editing.
 
