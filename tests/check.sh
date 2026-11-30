@@ -23,6 +23,8 @@ if locale -a 2>/dev/null | grep -Eiq '^C\.utf-?8$'; then export LC_ALL=C.UTF-8
 elif locale -a 2>/dev/null | grep -Eiq '^en_US\.utf-?8$'; then export LC_ALL=en_US.UTF-8; fi
 unset BASH_ENV ENV TMUX TMUX_PANE VIMINIT EXINIT NVIM_APPNAME
 
+bash "$root/tests/git.sh"
+
 bash -n "$root/.bashrc"
 bash -n "$root/tests/benchmark.sh"
 bash --noprofile --norc -ic '

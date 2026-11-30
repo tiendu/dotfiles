@@ -1,0 +1,19 @@
+# Native Git aliases: same commands in Bash, Zsh and PowerShell.
+[alias]
+    new       = switch -c
+    update    = pull --ff-only
+    publish   = push -u origin HEAD
+    amend     = commit --amend --no-edit
+    uncommit  = reset --soft HEAD~1
+    unstage   = restore --staged --
+    discard   = restore --
+    untrack   = rm --cached --
+    conflicts = diff --name-only --diff-filter=U
+    incoming  = log --oneline HEAD..@{upstream}
+    outgoing  = log --oneline @{upstream}..HEAD
+    graph     = log --all --graph --oneline --decorate
+    branches  = branch -avv
+    wt        = worktree
+    wtnew     = worktree add -b
+    wtlist    = worktree list
+    wtrm      = worktree remove

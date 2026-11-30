@@ -176,6 +176,10 @@ bak settings.json
 These search helpers list matching paths without opening files or changing
 location. `bak` copies one existing file to a timestamped backup beside it.
 
+The [native Git shortcuts](../README.md#git-shortcuts) also work in PowerShell.
+Follow the opt-in Git configuration steps there; no PowerShell aliases or
+profile changes are necessary.
+
 ## 7. Update and recover
 
 Inspect local changes before updating the entire dotfiles checkout:
