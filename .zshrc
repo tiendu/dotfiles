@@ -719,6 +719,81 @@ _custom_highlight() {
   done
 }
 
+# Cursor-aware bracket matching; deliberately not a shell parser.
+_highlight_brackets() {
+  emulate -L zsh
+  local -i n=${#BUFFER} target=$((CURSOR + 1)) i depth=0 partner=0 seen=0
+  local ch quote='' expected
+  local -a positions closers
+  (( n > 0 && n <= ZSH_HL_MAX_LEN )) || return 0
+
+  # In Insert mode, prefer the bracket just typed. In Normal mode, use
+  # the bracket under the cursor (ZLE's CURSOR is zero-based).
+  if [[ $KEYMAP == viins || $KEYMAP == main ]] && (( CURSOR > 0 )); then
+    case ${BUFFER[CURSOR]} in
+      '('|')'|'['|']'|'{'|'}') target=$CURSOR ;;
+    esac
+  fi
+  (( target >= 1 && target <= n )) || return 0
+  case ${BUFFER[target]} in
+    '('|')'|'['|']'|'{'|'}') ;;
+    *) return 0 ;;
+  esac
+
+  # Scan only when the cursor touches a bracket. Ignore quoted and escaped
+  # characters rather than trying to interpret arbitrary shell syntax.
+  for (( i=1; i<=n; ++i )); do
+    ch=${BUFFER[i]}
+    if [[ -n $quote ]]; then
+      if [[ $ch == '\' && $quote != "'" ]]; then
+        (( ++i ))
+      elif [[ $ch == "$quote" || ( $quote == ansi && $ch == "'" ) ]]; then
+        quote=''
+      fi
+      continue
+    fi
+
+    case $ch in
+      '\') (( ++i )); continue ;;
+      '$')
+        if [[ ${BUFFER[i+1]} == "'" ]]; then
+          quote=ansi
+          (( ++i ))
+        fi
+        continue ;;
+      "'"|'"'|'`') quote=$ch; continue ;;
+      '(') expected=')' ;;
+      '[') expected=']' ;;
+      '{') expected='}' ;;
+      ')'|']'|'}')
+        if (( i == target )); then seen=1; fi
+        if (( depth > 0 )) && [[ $ch == "${closers[depth]}" ]]; then
+          if (( i == target )); then partner=${positions[depth]}; break; fi
+          if (( positions[depth] == target )); then partner=$i; break; fi
+          (( --depth ))
+        else
+          # Do not match across crossed or mismatched brackets.
+          depth=0
+        fi
+        continue ;;
+      *) continue ;;
+    esac
+    if (( i == target )); then seen=1; fi
+    (( ++depth ))
+    positions[depth]=$i
+    closers[depth]=$expected
+  done
+
+  (( seen )) || return 0
+  if (( partner )); then
+    region_highlight+=("$((target - 1)) $target fg=green,bold,underline")
+    region_highlight+=("$((partner - 1)) $partner fg=green,bold,underline")
+  else
+    region_highlight+=("$((target - 1)) $target fg=red,bold,underline")
+  fi
+  return 0
+}
+
 autoload -Uz add-zle-hook-widget
 
 ##### Interactive-only setup
@@ -795,6 +870,7 @@ _redraw() {
     _last_buffer=$BUFFER
     _highlight_valid=1
   fi
+  _highlight_brackets
   _suggest
 }
 _finish() { POSTDISPLAY=''; region_highlight=(); _highlight_valid=0; }

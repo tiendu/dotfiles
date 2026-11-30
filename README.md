@@ -30,9 +30,12 @@ Set-Content -LiteralPath $PROFILE -Value '. "$HOME/.config/powershell/Microsoft.
 - Vi editing, fast `jk` escape (250 ms), mode indicator, history search by
   prefix (Up/Down), case-insensitive completion and directory-aware prompts.
 - Bash: native Readline, history sync, optional system bash-completion.
-  Older Readline versions may not display mode labels. No custom syntax parser.
+  Native matching-parenthesis blink. Older Readline versions may not display
+  mode labels. No custom syntax parser.
 - Zsh: native completion, shared history, command highlighting,
-  recent history suggestions (Right Arrow accepts at end of line). No plugins.
+  cursor-aware bracket highlighting and recent history suggestions (Right Arrow
+  accepts at end of line). Bracket matching ignores quoted/escaped text and is
+  not a shell syntax validator. No plugins.
 - PowerShell: PSReadLine incremental history, syntax colors, history predictions,
   Tab menu completion, Ctrl+R, F1 and Alt+E when available. No external modules
   required beyond PSReadLine, normally bundled with PowerShell 7. Use 7.2+.
@@ -76,8 +79,9 @@ Set-Content -LiteralPath $PROFILE -Value '. "$HOME/.config/powershell/Microsoft.
 ## Editors and terminal
 
 Vim/Neovim keep relative line numbers, `jk`, native completion, persistent undo,
-whitespace visibility and explicit saves. Neovim keeps quickfix,
-netrw, syntax colors and optional ripgrep. No automatic save or whitespace rewrite.
+whitespace visibility, native matching-bracket highlighting and explicit saves.
+Neovim keeps quickfix, netrw, syntax colors and optional ripgrep. No automatic
+save or whitespace rewrite.
 For sensitive files, use `:setlocal noundofile` before editing.
 
 tmux retains Vi copy mode, Ctrl-A, pane navigation/resize, synchronized panes,

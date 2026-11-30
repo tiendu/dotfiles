@@ -20,6 +20,8 @@ HISTCONTROL=ignoreboth:erasedups
 shopt -s histappend checkwinsize promptvars
 shopt -s globstar 2>/dev/null || :
 set -o vi
+# Native Readline matching feedback for closing parentheses.
+bind 'set blink-matching-paren on' 2>/dev/null || :
 bind 'set show-mode-in-prompt on' 2>/dev/null || :
 bind 'set vi-ins-mode-string "\1\e[1;34m\2┗━━┫ \1\e[0;32m\2● INS\1\e[1;34m\2 ┣━━\1\e[0m\2"' 2>/dev/null || :
 bind 'set vi-cmd-mode-string "\1\e[1;34m\2┗━━┫ \1\e[0;33m\2■ NOR\1\e[1;34m\2 ┣━━\1\e[0m\2"' 2>/dev/null || :

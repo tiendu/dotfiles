@@ -70,3 +70,10 @@ if has('persistent_undo')
 endif
 syntax on
 filetype plugin indent on
+
+" Native matchparen: visual feedback only; no automatic insertion.
+highlight MatchParen ctermfg=Green ctermbg=NONE cterm=bold,underline guifg=#00FF00 guibg=NONE gui=bold,underline
+augroup dotfiles_matchparen
+  autocmd!
+  autocmd ColorScheme * highlight MatchParen ctermfg=Green ctermbg=NONE cterm=bold,underline guifg=#00FF00 guibg=NONE gui=bold,underline
+augroup END

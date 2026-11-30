@@ -116,6 +116,9 @@ local function apply_highlights()
   api.nvim_set_hl(0, "LineNr",       { fg = "#FF0000" })
   api.nvim_set_hl(0, "CursorLineNr", { fg = "#00FF00" })
 
+  -- Native matchparen; no insert-mode mappings.
+  api.nvim_set_hl(0, "MatchParen", { fg = "#00FF00", bold = true, underline = true })
+
   -- Basic syntax colors
   api.nvim_set_hl(0, "String",    { fg = "#98C379" })
   api.nvim_set_hl(0, "Character", { fg = "#98C379" })
