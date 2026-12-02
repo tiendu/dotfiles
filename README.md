@@ -116,6 +116,12 @@ git config --global --fixed-value --unset-all include.path '~/.config/git/defaul
   and `clippaste` are available across shells. Bash/Zsh also keep `copy` and
   `paste`; PowerShell retains its built-in `copy` alias. PowerShell uses native
   parameter syntax (e.g. `watch { Get-Process } -Interval 2`).
+- Bash/Zsh: `extract archive [new-directory]` uses no-overwrite extraction.
+  With no directory, it extracts into the current directory as before. A
+  supplied destination must not already exist. Use trusted archives only;
+  no-overwrite flags and a fresh directory are not a sandbox.
+- Zsh `watch` and the Bash fallback buffer text output before repainting;
+  use them for finite, non-interactive commands rather than TUIs or streams.
 - Zsh keeps native Vi `p`/`P` registers and Ctrl+V literal insertion. Clipboard
   commands require a working local OS clipboard backend. For SSH, use tmux's
   OSC 52 copy mode with a compatible terminal.

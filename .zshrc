@@ -1,5 +1,7 @@
 # ~/.zshrc
 [[ -o interactive ]] || return
+# This is a development diagnostic, not a global runtime policy for plugins.
+unsetopt WARN_CREATE_GLOBAL
 ##### Modules
 zmodload zsh/zle
 
@@ -43,20 +45,18 @@ else
   alias la="ls -la"
 fi
 
-if [[ $- == *i* ]] && command -v zoxide >/dev/null; then
+if command -v zoxide >/dev/null; then
   eval "$(zoxide init zsh)"
 fi
 
 ##### Aliases for interactive shell
-if [[ $- == *i* ]]; then
-  alias rm='rm -i'
-  alias cp='cp -i'
-  alias mv='mv -i'
-  alias l='ls'
-  alias e='$EDITOR'
-  alias h='fc -ln 1'
-  alias ta='tmux attach || tmux new'
-fi
+alias rm='rm -i'
+alias cp='cp -i'
+alias mv='mv -i'
+alias l='ls'
+alias e='$EDITOR'
+alias h='fc -ln 1'
+alias ta='tmux attach || tmux new'
 unalias config 2>/dev/null || :
 config() { command git --git-dir="$HOME/.dotfiles" --work-tree="$HOME" "$@"; }
 
@@ -132,9 +132,7 @@ clipcopy() {
   fi
 }
 
-if [[ $- == *i* ]]; then
-  alias copy='clipcopy'
-fi
+alias copy='clipcopy'
 
 ##### Tiny helpers
 mkcd() {
@@ -142,15 +140,30 @@ mkcd() {
   mkdir -p -- "$1" && cd -- "$1"
 }
 
-extract() {
-  [[ $# == 1 && -f $1 ]] || { print -u2 -- 'usage: extract archive'; return 2; }
-  case $1 in
-    *.tar.gz|*.tgz|*.tar.bz2|*.tar.xz|*.tar) tar -xf "$1" ;;
-    *.zip) unzip "$1" ;;
-    *.rar) unrar x -idq "$1" ;;
-    *) print -u2 -- "Unsupported archive: $1"; return 2 ;;
+# For trusted archives only; a fresh directory is not a security sandbox.
+extract() (
+  if (( $# < 1 || $# > 2 )) || [[ ! -f $1 ]]; then
+    printf 'usage: extract archive [new-directory]\n' >&2
+    return 2
+  fi
+  local archive=$1
+  [[ $archive == /* ]] || archive=$PWD/$archive
+  case $archive in
+    *.tar.gz|*.tgz|*.tar.bz2|*.tar.xz|*.tar|*.zip|*.rar) ;;
+    *) printf 'Unsupported archive: %s\n' "$1" >&2; return 2 ;;
   esac
-}
+  if (( $# == 2 )); then
+    # Refuse an existing destination, including a symlink. Avoid CDPATH.
+    local dest=$2
+    [[ $dest == /* ]] || dest=$PWD/$dest
+    command mkdir -- "$dest" && builtin cd -- "$dest" || return 1
+  fi
+  case $archive in
+    *.tar.gz|*.tgz|*.tar.bz2|*.tar.xz|*.tar) command tar -xkf "$archive" ;;
+    *.zip) command unzip -n "$archive" ;;
+    *.rar) command unrar x -idq -o- "$archive" ;;
+  esac
+)
 
 watch() {
   emulate -L zsh
@@ -197,7 +210,7 @@ watch() {
     return 2
   }
 
-  local cmd
+  local cmd out
   if (( $# == 1 )); then
     cmd=$1
   else
@@ -206,6 +219,10 @@ watch() {
   local rc=0
 
   while true; do
+    # Keep the previous frame visible until the next command completes.
+    # Command substitution preserves shell functions/aliases in a subshell.
+    out=$(eval -- "$cmd" 2>&1)
+    rc=$?
     printf '\033[H\033[2J'
 
     if (( show_title )); then
@@ -214,10 +231,7 @@ watch() {
       print -P "%F{blue}${(l:$COLUMNS::-:)}%f"
     fi
 
-    (
-      eval -- "$cmd"
-    )
-    rc=$?
+    [[ -z $out ]] || print -r -- "$out"
 
     if (( show_title )); then
       print
@@ -229,7 +243,7 @@ watch() {
       fi
     fi
 
-    sleep "$interval"
+    sleep "$interval" || return
   done
 }
 
@@ -251,7 +265,7 @@ alias ..='cd ..' ...='cd ../..' ....='cd ../../..' .....='cd ../../../..'
 
 ##### Shell behavior
 setopt INTERACTIVE_COMMENTS NO_FLOW_CONTROL
-setopt PIPE_FAIL WARN_CREATE_GLOBAL
+setopt PIPE_FAIL
 
 ##### Job control
 setopt LONG_LIST_JOBS NOTIFY
@@ -450,6 +464,9 @@ add-zsh-hook precmd _prompt_precmd
 typeset -ga region_highlight
 
 _custom_highlight() {
+  # emulate resets AUTO_CD; remember the caller's setting first.
+  local -i auto_cd=0
+  [[ -o autocd ]] && auto_cd=1
   emulate -L zsh
   setopt localoptions noksharrays extendedglob
 
@@ -458,7 +475,7 @@ _custom_highlight() {
   local buffer="$BUFFER"
   (( ${#buffer} > ZSH_HL_MAX_LEN )) && return
 
-  local pos=0 idx_start idx_end word check_word tail
+  local pos=0 idx_start idx_end word check_word tail prefix=''
   local found_command=0
   local -a words
   local -a delimiters=(";" "|" "||" "&&" "|&" "&" ";;" ";&" ";|")
@@ -559,6 +576,7 @@ _custom_highlight() {
 
     if [[ " ${delimiters[*]} " == *" $word "* ]]; then
       found_command=0
+      prefix=''
       in_for_list=0
       expect_for_var=0
       expect_func_name=0
@@ -627,25 +645,55 @@ _custom_highlight() {
 
     if [[ $word == '$'* || $word == '${'* ]]; then
       region_highlight+=("$idx_start $idx_end fg=blue")
+      # A dynamically supplied command cannot be resolved without evaluation.
+      found_command=1
+      prefix=''
       continue
     fi
 
     if [[ $word == '(' || $word == ')' || $word == '{' || $word == '}' || $word == '[' || $word == ']' ]]; then
       region_highlight+=("$idx_start $idx_end fg=white")
       found_command=0
+      prefix=''
       continue
     fi
 
-    # Use the unquoted shell word for command lookup.
+    # Use the unquoted shell word for command lookup, never eval user input.
     check_word="${(Q)word}"
+    if [[ $word == '~' || $word == '~/'* ]]; then
+      check_word="$HOME${check_word#\~}"
+    fi
+
+    # Global aliases are valid outside command position as well.
+    if [[ -n $check_word && $word == "$check_word" ]] && (( ${+galiases[$check_word]} )); then
+      region_highlight+=("$idx_start $idx_end fg=green,bold")
+      if (( ! found_command )); then found_command=1; fi
+      prefix=''
+      continue
+    fi
 
     if (( found_command == 0 )); then
+      # Support simple wrapper chains. Options may consume arguments, so
+      # fall back to neutral highlighting rather than guess their grammar.
+      if [[ -n $prefix && $word == -* ]]; then
+        if [[ $word != -- ]]; then found_command=1; prefix=''; fi
+        continue
+      fi
       if whence -w -- "$check_word" &>/dev/null; then
+        region_highlight+=("$idx_start $idx_end fg=green,bold")
+        case $word in
+          command|builtin|exec|env|sudo|noglob) prefix=$word; continue ;;
+        esac
+      elif [[ -z $prefix ]] && (( auto_cd )) && [[ -d $check_word ]]; then
+        region_highlight+=("$idx_start $idx_end fg=green,bold")
+      elif [[ -z $prefix && $word == "$check_word" && $check_word == *.* && -n ${check_word:e} ]] &&
+           (( ${+saliases[${check_word:e}]} )); then
         region_highlight+=("$idx_start $idx_end fg=green,bold")
       else
         region_highlight+=("$idx_start $idx_end fg=red,bold")
       fi
       found_command=1
+      prefix=''
     fi
   done
 }
@@ -727,37 +775,36 @@ _highlight_brackets() {
 
 autoload -Uz add-zle-hook-widget
 
-##### Interactive-only setup
-if [[ $- == *i* ]]; then
-  autoload -Uz compinit compaudit
-  zmodload zsh/complist
+##### Completion setup (interactive guard is at the top of this file)
+autoload -Uz compinit compaudit
+zmodload zsh/complist
 
-  typeset -gi _completion_insecure=0
-  [[ -n $(compaudit 2>/dev/null) ]] && _completion_insecure=1
+typeset -gi _completion_insecure=0
+[[ -n $(compaudit 2>/dev/null) ]] && _completion_insecure=1
 
-  typeset -g _compdump="${XDG_CACHE_HOME:-$HOME/.cache}/zsh/compdump"
-  typeset -g _compcache="${XDG_CACHE_HOME:-$HOME/.cache}/zsh/compcache"
-  mkdir -p -- "$_compcache" "${_compdump:h}"
+typeset -g _compdump="${XDG_CACHE_HOME:-$HOME/.cache}/zsh/compdump"
+typeset -g _compcache="${XDG_CACHE_HOME:-$HOME/.cache}/zsh/compcache"
+mkdir -p -- "$_compcache" "${_compdump:h}"
 
-  compinit -i -d "$_compdump"
+# Reuse the dump, but never skip the completion security check with -C.
+compinit -i -d "$_compdump"
 
-  zstyle ':completion:*' use-cache on
-  zstyle ':completion:*' cache-path "$_compcache"
-  zstyle ':completion:*' menu select
-  zstyle ':completion:*' matcher-list \
-    '' 'm:{a-zA-Z}={A-Za-z}' \
-    'r:|[._-]=* r:|=*'
-  zstyle ':completion:*' group-name ''
-  zstyle ':completion:*' list-colors ''
-  zstyle ':completion:*:history-words' menu yes select
-  zstyle ':completion:*:history-words' list-colors ''
-  zstyle ':completion:*' rehash true
+zstyle ':completion:*' use-cache on
+zstyle ':completion:*' cache-path "$_compcache"
+zstyle ':completion:*' menu select
+zstyle ':completion:*' matcher-list \
+  '' 'm:{a-zA-Z}={A-Za-z}' \
+  'r:|[._-]=* r:|=*'
+zstyle ':completion:*' group-name ''
+zstyle ':completion:*' list-colors ''
+zstyle ':completion:*:history-words' menu yes select
+zstyle ':completion:*:history-words' list-colors ''
+zstyle ':completion:*' rehash true
 
-  export PROMPT_EOL_MARK=""
+export PROMPT_EOL_MARK=""
 
-  if (( _completion_insecure )); then
-    print -P "%F{yellow}warning:%f insecure completion dirs detected"
-  fi
+if (( _completion_insecure )); then
+  print -P "%F{yellow}warning:%f insecure completion dirs detected"
 fi
 
 # Native history suggestion: show a matching command without inserting it.
@@ -766,10 +813,14 @@ _suggest() {
   POSTDISPLAY=''
   [[ ( $KEYMAP == viins || $KEYMAP == main ) && -n $BUFFER && $CURSOR == ${#BUFFER} && $BUFFER != *$'\n'* ]] || return 0
   local item
-  local -i event floor
-  floor=$(( HISTCMD > 200 ? HISTCMD - 200 : 1 ))
-  for (( event=HISTCMD-1; event>=floor; --event )); do
+  local -i event floor seen=0
+  # Shared/imported history may have gaps. Search up to 200 real entries,
+  # bounded to 1000 IDs so sparse history cannot stall the ZLE redraw.
+  floor=$(( HISTCMD > 1000 ? HISTCMD - 1000 : 1 ))
+  for (( event=HISTCMD-1; event>=floor && seen<200; --event )); do
     item=${history[$event]-}
+    [[ -n $item ]] || continue
+    (( ++seen ))
     if [[ $item == "$BUFFER"* && $item != "$BUFFER" && $item != *$'\n'* ]]; then
       POSTDISPLAY=${item[${#BUFFER}+1,-1]}
       break
@@ -872,6 +923,7 @@ if (( $+commands[fzf] )); then
 fi
 
 # Arrowless Insert-mode editing (and separate completion-menu navigation).
+# Native Ctrl+R intentionally wins over optional fzf (see README).
 bindkey -M viins '^F' _accept
 bindkey -M viins '^B' backward-char
 bindkey -M viins '^A' beginning-of-line

@@ -56,6 +56,7 @@ if command -v zsh >/dev/null 2>&1; then
   zsh -f "$root/tests/brackets.zsh" "$root"
   zsh -fic '
     source "$1/.zshrc" || exit 1
+    source "$1/tests/zsh-review.zsh" || exit 1
     [[ $(bindkey -M vicmd p) == *"vi-put-after" ]] || exit 1
     [[ $(bindkey -M vicmd P) == *"vi-put-before" ]] || exit 1
     [[ $(bindkey -M viins "^V") == *"vi-quoted-insert" ]] || exit 1

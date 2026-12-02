@@ -46,15 +46,30 @@ mkcd() {
   [[ $# == 1 && -n $1 ]] || { printf 'usage: mkcd directory\n' >&2; return 2; }
   mkdir -p -- "$1" && cd -- "$1"
 }
-extract() {
-  [[ $# == 1 && -f $1 ]] || { printf 'usage: extract archive\n' >&2; return 2; }
-  case $1 in
-    *.tar.gz|*.tgz|*.tar.bz2|*.tar.xz|*.tar) tar -xf "$1" ;;
-    *.zip) unzip "$1" ;;
-    *.rar) unrar x -idq "$1" ;;
+# For trusted archives only; a fresh directory is not a security sandbox.
+extract() (
+  if (( $# < 1 || $# > 2 )) || [[ ! -f $1 ]]; then
+    printf 'usage: extract archive [new-directory]\n' >&2
+    return 2
+  fi
+  local archive=$1
+  [[ $archive == /* ]] || archive=$PWD/$archive
+  case $archive in
+    *.tar.gz|*.tgz|*.tar.bz2|*.tar.xz|*.tar|*.zip|*.rar) ;;
     *) printf 'Unsupported archive: %s\n' "$1" >&2; return 2 ;;
   esac
-}
+  if (( $# == 2 )); then
+    # Refuse an existing destination, including a symlink. Avoid CDPATH.
+    local dest=$2
+    [[ $dest == /* ]] || dest=$PWD/$dest
+    command mkdir -- "$dest" && builtin cd -- "$dest" || return 1
+  fi
+  case $archive in
+    *.tar.gz|*.tgz|*.tar.bz2|*.tar.xz|*.tar) command tar -xkf "$archive" ;;
+    *.zip) command unzip -n "$archive" ;;
+    *.rar) command unrar x -idq -o- "$archive" ;;
+  esac
+)
 copy() {
   if (( $# )); then (set -o pipefail; cat -- "$@" | _copy); else _copy; fi
 }
@@ -76,10 +91,16 @@ clipcopy() { copy "$@"; }
 clippaste() { paste "$@"; }
 if ! command -v watch >/dev/null 2>&1; then
   watch() (
-    local interval=2
+    local interval=2 out
     if [[ ${1:-} == -n ]]; then interval=${2:-}; shift 2 || return 2; fi
     [[ $interval =~ ^[0-9]+([.][0-9]+)?$ && $interval =~ [1-9] && $# -gt 0 ]] || return 2
-    while :; do clear; date; "$@"; sleep "$interval" || return; done
+    while :; do
+      out=$("$@" 2>&1) || :
+      clear
+      date
+      [[ -z $out ]] || printf '%s\n' "$out"
+      sleep "$interval" || return
+    done
   )
 fi
 
