@@ -100,6 +100,13 @@ git config --global --fixed-value --unset-all include.path '~/.config/git/defaul
 - PowerShell: PSReadLine incremental history, syntax colors, history predictions,
   Tab menu completion, Ctrl+R, F1 and Alt+E when available. No external modules
   required beyond PSReadLine, normally bundled with PowerShell 7. Use 7.2+.
+- `h [pattern]`: list unique commands newest first, retaining their native
+  history IDs. Use `h docker` or `h "git commit"` for case-insensitive literal
+  substring matching. Recall an ID with `!123` in Bash/Zsh or `r 123` in
+  PowerShell. PowerShell IDs refer to the current session only; use Ctrl+R
+  for persistent PSReadLine history. The helper does not rewrite history;
+  `h` lookups themselves are omitted from the view. Native
+  `history`/`Get-History` remain available; IDs can change or expire.
 - `ff [pattern] [root]` and `fdir [pattern] [root]`: list matching file and
   directory paths, one per line. Search the current directory by default;
   use `ff nginx /etc`, `fdir config`, or `ff "" /etc` to list all files there.

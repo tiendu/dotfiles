@@ -157,6 +157,13 @@ there is no need to install GNU find for the native PowerShell file helpers.
 
 Use `Get-PSReadLineKeyHandler -Bound` to inspect the actual bindings.
 
+Search current-session history with `h`, or filter by a literal,
+case-insensitive substring using `h docker` or `h 'git commit'`. Results
+contain unique commands, newest first, with their original IDs. Use `r 123`
+(`Invoke-History 123`) to rerun an entry. Use Ctrl+R for persistent PSReadLine
+history from earlier sessions. `h` lookups are omitted from the view;
+`Get-History` still provides native history.
+
 ```powershell
 ff
 ports

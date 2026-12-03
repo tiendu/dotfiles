@@ -55,7 +55,7 @@ alias cp='cp -i'
 alias mv='mv -i'
 alias l='ls'
 alias e='$EDITOR'
-alias h='fc -ln 1'
+unalias h 2>/dev/null || :
 alias ta='tmux attach || tmux new'
 unalias config 2>/dev/null || :
 config() { command git --git-dir="$HOME/.dotfiles" --work-tree="$HOME" "$@"; }
@@ -255,6 +255,27 @@ setopt SHARE_HISTORY HIST_FCNTL_LOCK
 setopt HIST_IGNORE_ALL_DUPS HIST_FIND_NO_DUPS HIST_SAVE_NO_DUPS
 setopt HIST_IGNORE_SPACE HIST_REDUCE_BLANKS HIST_NO_STORE
 setopt HIST_VERIFY
+
+# Search unique history entries, newest first, retaining native event IDs.
+h() {
+  emulate -L zsh
+  if (( $# > 1 )); then
+    printf 'usage: h [pattern]\n' >&2
+    return 2
+  fi
+  zmodload zsh/parameter || return
+  local event entry pattern=${1-}
+  local -A seen
+  for event in ${(Onk)history}; do
+    entry=${history[$event]}
+    [[ -n $entry ]] || continue
+    [[ $entry == h || $entry == h[[:space:]]* ]] && continue
+    [[ -z ${seen[$entry]-} ]] || continue
+    seen[$entry]=1
+    [[ ${(L)entry} == *"${(L)pattern}"* ]] || continue
+    printf '%s\t%s\n' "$event" "$entry"
+  done
+}
 
 ##### Completion
 setopt MENU_COMPLETE LIST_PACKED ALWAYS_TO_END

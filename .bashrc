@@ -18,6 +18,40 @@ HISTSIZE=10000
 HISTFILESIZE=20000
 HISTCONTROL=ignoreboth:erasedups
 shopt -s histappend checkwinsize promptvars
+
+# Search unique history entries, newest first, retaining native event IDs.
+unalias h 2>/dev/null || :
+h() {
+  if (( $# > 1 )); then
+    printf 'usage: h [pattern]\n' >&2
+    return 2
+  fi
+  # A timestamp marker distinguishes entries from ordinary continuation lines.
+  # Bash uses "??" for older entries without a stored timestamp.
+  HISTTIMEFORMAT='__DOTFILES_HIST__' builtin history |
+    DOTFILES_HISTORY_PATTERN=${1-} command awk '
+      BEGIN { pattern = tolower(ENVIRON["DOTFILES_HISTORY_PATTERN"]) }
+      match($0, /^ *[0-9]+[ *] (__DOTFILES_HIST__|[?][?])/) {
+        header = substr($0, 1, RLENGTH)
+        sub(/^ */, "", header)
+        sub(/[^0-9].*$/, "", header)
+        ids[++n] = header
+        commands[n] = substr($0, RLENGTH + 1)
+        next
+      }
+      n { commands[n] = commands[n] "\n" $0 }
+      END {
+        for (i = n; i >= 1; i--) {
+          cmd = commands[i]
+          if (cmd ~ /^[[:space:]]*h([[:space:]]|$)/) continue
+          if (!("x" cmd in seen) && index(tolower(cmd), pattern)) {
+            seen["x" cmd] = 1
+            printf "%s\t%s\n", ids[i], cmd
+          }
+        }
+      }'
+}
+
 shopt -s globstar 2>/dev/null || :
 set -o vi
 # Native Readline matching feedback for closing parentheses.
