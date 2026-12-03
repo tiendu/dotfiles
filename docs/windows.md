@@ -111,7 +111,7 @@ Close PowerShell and open `pwsh` normally (without `-NoProfile`). Confirm that
 the custom prompt appears and the helpers are available:
 
 ```powershell
-Get-Command config, mkcd, ff, ports, path_entries
+Get-Command config, mkcd, ff, fdir, ft, bak, ports, path_entries
 config status
 ```
 
@@ -164,17 +164,21 @@ path_entries
 config status
 ```
 
-The README describes the file-search interface for the installed revision. If
-your checkout includes the `fdir` and `bak` helpers, you can also use:
+The file helpers work without installing additional tools:
 
 ```powershell
 ff readme
 fdir config
+ft 'connection refused' $HOME
 bak settings.json
 ```
 
-These search helpers list matching paths without opening files or changing
-location. `bak` copies one existing file to a timestamped backup beside it.
+`ff` and `fdir` list matching paths; `ft` searches file contents using a
+case-insensitive literal pattern and prints paths, line numbers and matching
+lines. It prefers ripgrep, falling back to native `Select-String` with a
+basic binary-file filter. Use `Format-Table` by name: the profile repurposes
+its built-in `ft` alias. `bak` copies one existing file to a timestamped
+backup beside it. None of these helpers changes the current location.
 
 The [native Git shortcuts](../README.md#git-shortcuts) also work in PowerShell.
 Follow the opt-in Git configuration steps there; no PowerShell aliases or

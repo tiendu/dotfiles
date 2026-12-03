@@ -136,6 +136,43 @@ function fdir {
     Find-DotfilePaths d $Pattern $Root
 }
 
+# ft is the short text-search command; Format-Table remains available by name.
+function Find-DotfileText {
+    param([string]$Pattern, [string]$Root = '.')
+    if (-not $Pattern -or $Pattern.Contains("`n") -or $args.Count) {
+        throw 'usage: ft pattern [root] (nonempty, single-line pattern)'
+    }
+    $rootItem = Get-Item -LiteralPath $Root -Force -ErrorAction Stop
+    if (-not ($rootItem -is [IO.FileSystemInfo])) { throw 'Expected a filesystem path' }
+    $rg = Get-Command rg -CommandType Application -ErrorAction SilentlyContinue | Select-Object -First 1
+    if ($rg) {
+        # A no-match exit code (1) is normal, not a PowerShell error.
+        $PSNativeCommandUseErrorActionPreference = $false
+        & $rg.Source --no-config --no-heading -inHF --hidden --no-ignore --glob '!.git' --color=auto -- $Pattern $rootItem.FullName
+        if ($LASTEXITCODE -gt 1) { throw "Text search failed: $LASTEXITCODE" }
+        return
+    }
+    # Reuse file discovery to include hidden/ignored files and prune .git.
+    $buffer = [byte[]]::new(8192)
+    & {
+        if ($rootItem -is [IO.DirectoryInfo]) { Find-DotfilePaths f '' $rootItem.FullName }
+        else { $rootItem.FullName }
+    } | ForEach-Object {
+        $filePath = $_
+        try {
+            # Select-String has no binary filter. Skip NUL-containing file headers.
+            $stream = [IO.File]::OpenRead($filePath)
+            try { $count = $stream.Read($buffer, 0, $buffer.Length) }
+            finally { $stream.Dispose() }
+            if ([Array]::IndexOf($buffer, [byte]0, 0, $count) -lt 0) {
+                Select-String -LiteralPath $filePath -Pattern $Pattern -SimpleMatch -ErrorAction Stop |
+                    ForEach-Object { '{0}:{1}:{2}' -f $_.Path, $_.LineNumber, $_.Line }
+            }
+        } catch { Write-Error -ErrorRecord $_ -ErrorAction Continue }
+    }
+}
+Set-Alias -Name ft -Value Find-DotfileText -Scope Global -Force
+
 function bak {
     param([string]$Path)
     if (-not $Path -or $args.Count) { throw 'usage: bak file' }

@@ -108,6 +108,15 @@ git config --global --fixed-value --unset-all include.path '~/.config/git/defaul
   Prefer `fd` or Debian/Ubuntu's `fdfind`, then native `find` on Unix or
   PowerShell filesystem traversal. No editor, directory change or fzf needed.
   Output is intended for ordinary filenames (embedded newlines are ambiguous).
+- `ft pattern [root]`: recursively search file contents for a nonempty,
+  case-insensitive literal string, with filenames and line numbers. Defaults to
+  the current directory; use `ft "connection refused" /var/log` or `ft TODO`.
+  Hidden and ignored files are included; `.git` entries below the root are
+  excluded. Prefer `rg`, then `grep` on Unix or native `Select-String` in
+  PowerShell. Binary detection and output colors depend on the backend; the
+  PowerShell fallback skips files with NUL bytes in the first 8 KiB.
+  PowerShell's `ft` alias is repurposed; use `Format-Table` by name instead.
+  Use `grep` or `rg` directly for regular expressions, pipes and advanced flags.
 - `bak file`: copy one regular file alongside the original using the suffix
   `.YYYYMMDD-HHMMSS.bak`. Preserve file metadata where supported. Reject
   directories and symlinks; refuse to overwrite a backup with the same timestamp.
@@ -169,30 +178,5 @@ tmux retains Vi copy mode, Ctrl-A, pane navigation/resize, synchronized panes,
 session picker and popup (Ctrl-A then Ctrl-G), OSC 52 and large scrollback.
 A red SYNC warning stays visible while synchronized panes are enabled.
 Use tmux 3.2+; Ghostty retains the cursor shader and appearance settings.
-
-## Checks
-
-From a regular clone, run `bash tests/check.sh` (missing optional programs are
-reported as skips). Run `pwsh -NoProfile -File tests/profile.ps1` for PowerShell.
-GitHub Actions runs the checks on Linux, macOS and Windows. For a local startup
-baseline, run `bash tests/benchmark.sh` from the clone; results depend on the
-machine, filesystem and available optional tools. These scripts do not install
-anything or modify your actual home directory.
-
-```sh
-bash -n ~/.bashrc
-zsh -n ~/.zshrc
-vim -Nu ~/.vimrc -n -es -c 'qall!'
-nvim --headless -u ~/.config/nvim/init.lua +qa
-pwsh -NoProfile -File ~/.config/powershell/Microsoft.PowerShell_profile.ps1
-tmux -L dotfiles-check -f ~/.tmux.conf new-session -d
-tmux -L dotfiles-check kill-server
-```
-
-Interactively check `jk`, lone `j`, backspace, Tab, Up/Down, Ctrl+R, failed
-commands, prompt mode changes, Ctrl+F/B/P/N/R/A/E, Ctrl+Space, Shift+Tab,
-terminal resizing and clipboard. Check empty, hidden, large and
-non-Git/Git directories; confirm no Git commands run for the prompt.
-For PowerShell, also test on Windows and Linux/macOS with PSReadLine enabled.
 
 Older general system administration notes are retained in [workstation notes](docs/workstation.md).

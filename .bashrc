@@ -140,6 +140,22 @@ _find_paths() (
 ff() { _find_paths f "$@"; }
 fdir() { _find_paths d "$@"; }
 
+# Search literal text; prefer ripgrep, otherwise use native grep.
+ft() {
+  if (( $# < 1 || $# > 2 )) || [[ -z $1 || $1 == *$'\n'* ]]; then
+    printf 'usage: ft pattern [root] (nonempty, single-line pattern)\n' >&2
+    return 2
+  fi
+  local pattern=$1 root=${2:-.}
+  if command -v rg >/dev/null 2>&1; then
+    command rg --no-config --no-heading -inHF --hidden --no-ignore \
+      --glob '!.git' --color=auto -- "$pattern" "$root"
+  else
+    command grep -rinHIF --exclude-dir=.git --exclude=.git \
+      --color=auto -- "$pattern" "$root"
+  fi
+}
+
 bak() (
   if (( $# != 1 )) || [[ ! -f $1 || -L $1 ]]; then
     printf 'usage: bak file (regular file, not a symlink)\n' >&2
