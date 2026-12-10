@@ -220,7 +220,7 @@ ports() {
 # Directory statistics: immediate entries only; reuse the current result for 30s.
 _dir_path=''
 _dir_time=0
-_dir_info='≡ ? · □ ? · ?'
+_dir_info='≡ ? │ □ ? │ ?'
 
 _directory_info() {
   [[ $_dir_path == "$PWD" ]] && (( SECONDS - _dir_time >= 0 && SECONDS - _dir_time < 30 )) && return 0
@@ -228,7 +228,7 @@ _directory_info() {
   local unit=1 label=B
   local -a paths=()
   _dir_path=$PWD
-  _dir_info='≡ ? · □ ? · ?'
+  _dir_info='≡ ? │ □ ? │ ?'
   if [[ -r . && -x . ]]; then
     # NUL-separated entries, no recursion. A final empty record marks success.
     while IFS= read -r -d '' entry; do
@@ -269,7 +269,7 @@ _directory_info() {
         fi
       fi
     fi
-    _dir_info="≡ $files · □ $dirs · $size$suffix"
+    _dir_info="≡ $files │ □ $dirs │ $size$suffix"
   fi
   _dir_time=$SECONDS
 }
@@ -400,14 +400,14 @@ _reserve_render() {
   _reserve_bar "$_reserve_cpu" "$n"; cpu=$REPLY
   _reserve_bar "$_reserve_mem" "$n"; mem=$REPLY
   _reserve_bar "$_reserve_dsk" "$n"; dsk=$REPLY
-  _reserve_line="ϟ $cpu · ▦ $mem · ▰ $dsk"
+  _reserve_line="ϟ $cpu \[\e[90m\]│\[\e[0m\] ▦ $mem \[\e[90m\]│\[\e[0m\] ▰ $dsk"
 }
 
 # Bash has no wcwidth builtin. Count UTF-8 bytes conservatively, except for
 # our fixed single-cell prompt glyphs. Return the estimate in REPLY.
 _cells() {
   local value=$1
-  value=${value//…/.}; value=${value//≡/=}; value=${value//□/+}; value=${value//·/.}; value=${value//✗/x}
+  value=${value//…/.}; value=${value//≡/=}; value=${value//□/+}; value=${value//·/.}; value=${value//│/|}; value=${value//┃/|}; value=${value//✗/x}
   local LC_ALL=C
   REPLY=${#value}
 }
@@ -464,18 +464,18 @@ _render_prompt() {
   # Keep the clock and failure visible even when the hostname does not fit.
   _fit_text "$host" "$((width-20-fail_cells))"; _prompt_host=$_fitted
   PS1='\[\e[1;34m\]┏━━ \[\e[0m\]'
+  PS1+='${_prompt_time}\[\e[31m\]${_exit_status}\[\e[0m\]'
   first_cells=$((16+fail_cells))
   if [[ -n $_prompt_host ]]; then
-    PS1+='${_prompt_host} · '
+    PS1+=' \[\e[1;34m\]┃\[\e[0m\] ${_prompt_host}'
     _cells "$_prompt_host"; (( first_cells += REPLY+3 ))
   fi
-  PS1+='${_prompt_time}\[\e[31m\]${_exit_status}\[\e[0m\]'
   # Three single-cell labels, spaces and separators occupy 12 cells.
   n=0
-  if (( first_cells + 3 + 42 < width )); then n=10
-  elif (( first_cells + 3 + 27 < width )); then n=5; fi
+  if (( first_cells + 2 + 42 < width )); then n=10
+  elif (( first_cells + 2 + 27 < width )); then n=5; fi
   if (( n )); then
-    _reserve_render "$n"; PS1+=" · $_reserve_line"
+    _reserve_render "$n"; PS1+="  $_reserve_line"
   elif (( 4 + 27 < width )); then
     n=5; (( 4 + 42 < width )) && n=10
     _reserve_render "$n"
@@ -487,13 +487,15 @@ _render_prompt() {
   _cells "$_prompt_path"; path_cells=$REPLY
   _cells "$_dir_info"
   PS1+='\[\e[1;34m\]┣━━ \[\e[0;36m\]${_prompt_path}\[\e[0m\]'
-  if (( 4 + path_cells + 4 + REPLY < width )); then
+  local minor='\[\e[90m\]│\[\e[0m\]'
+  if (( 4 + path_cells + 3 + REPLY < width )); then
     _prompt_stats=$_dir_info
-    PS1+='\[\e[1;34m\] ━━ \[\e[0m\]${_prompt_stats}\n'
+    PS1+='\[\e[1;34m\] ┃ \[\e[0m\]'
   else
     _fit_text "$_dir_info" "$((width-5))" end; _prompt_stats=$_fitted
-    PS1+='\n\[\e[1;34m\]┣━━ \[\e[0m\]${_prompt_stats}\n'
+    PS1+='\n\[\e[1;34m\]┣━━ \[\e[0m\]'
   fi
+  PS1+="${_prompt_stats//│/"$minor"}"'\n'
   # The final line begins with Readline's Vi-mode rail, not a right prompt.
   PS1+='❯ '
 }

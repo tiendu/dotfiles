@@ -221,7 +221,7 @@ $global:PromptState = @{
     LastJ = $null
     DirectoryPath = $null
     DirectoryTime = 0L
-    DirectoryInfo = '≡ ? · □ ? · ?'
+    DirectoryInfo = '≡ ? │ □ ? │ ?'
     ReserveTime = -15000L
     ReserveCpuTicks = $null
     ReserveDiskTime = -30000L
@@ -257,7 +257,7 @@ function Get-PromptDirectoryInfo {
             } catch { $valid = $false; $complete = $false }
         }
     } catch {
-        if ($seen -eq 0) { return '≡ ? · □ ? · ?' }
+        if ($seen -eq 0) { return '≡ ? │ □ ? │ ?' }
         $complete = $false
     } finally {
         if ($null -ne $entries) { $entries.Dispose() }
@@ -276,13 +276,13 @@ function Get-PromptDirectoryInfo {
         }
     }
     $suffix = if ($complete) { '' } else { ' …' }
-    "≡ $files · □ $dirs · $size$suffix"
+    "≡ $files │ □ $dirs │ $size$suffix"
 }
 
 function Get-TextCells {
     param([string]$Text)
     try { $Host.UI.RawUI.LengthInBufferCells($Text) }
-    catch { [Text.Encoding]::UTF8.GetByteCount($Text.Replace('…', '.').Replace('≡', '=').Replace('□', '+').Replace('·', '.')) }
+    catch { [Text.Encoding]::UTF8.GetByteCount($Text.Replace('…', '.').Replace('≡', '=').Replace('□', '+').Replace('·', '.').Replace('│', '|').Replace('┃', '|')) }
 }
 
 # Use text-element boundaries so we do not split surrogate pairs or graphemes.
@@ -445,7 +445,8 @@ function Get-PromptReserveBar {
 
 function Get-PromptReserveLine {
     param($State, [int]$Cells)
-    "ϟ $(Get-PromptReserveBar $State.ReserveCpu $Cells) · ▦ $(Get-PromptReserveBar $State.ReserveMem $Cells) · ▰ $(Get-PromptReserveBar $State.ReserveDsk $Cells)"
+    $minor = $PSStyle.Foreground.BrightBlack + '│' + $PSStyle.Reset
+    "ϟ $(Get-PromptReserveBar $State.ReserveCpu $Cells) $minor ▦ $(Get-PromptReserveBar $State.ReserveMem $Cells) $minor ▰ $(Get-PromptReserveBar $State.ReserveDsk $Cells)"
 }
 
 function global:prompt {
@@ -471,7 +472,7 @@ function global:prompt {
                 }
             } else {
                 $state.DirectoryPath = $null
-                $state.DirectoryInfo = '≡ ? · □ ? · ?'
+                $state.DirectoryInfo = '≡ ? │ □ ? │ ?'
             }
         }
 
@@ -501,6 +502,8 @@ function global:prompt {
         if ($width -le 0) { $width = 80 }
         $rail = $PSStyle.Bold + $PSStyle.Foreground.Blue
         $cyan = $PSStyle.Foreground.Cyan
+        $major = $rail + '┃' + $reset
+        $minor = $PSStyle.Foreground.BrightBlack + '│' + $reset
         $red = $PSStyle.Foreground.Red
         $compact = $width -lt 20 -or $width -lt (17 + $fail.Length) -or $env:TERM -eq 'dumb'
         $rows = 0
@@ -510,9 +513,10 @@ function global:prompt {
             $label = "$symbol $($state.Mode)"
             $machine = Get-FitText ([Environment]::MachineName) ($width - 20 - $fail.Length)
             $meta = [DateTime]::Now.ToString('dd MMM HH:mm', [Globalization.CultureInfo]::InvariantCulture).ToUpperInvariant()
-            if ($machine) { $meta = "$machine · $meta" }
+            if ($machine) { $meta = "$meta ┃ $machine" }
             $first = "${rail}┏━━┫ $reset$modeColor$label$reset${rail} ┣━━$reset"
             $firstCells = 15 + (Get-TextCells $meta) + $fail.Length
+            $meta = $meta.Replace(' ┃ ', " $major ")
             if ($firstCells -lt $width) {
                 $first += " $meta$red$fail$reset"
                 $rows = 1
@@ -522,12 +526,12 @@ function global:prompt {
                 $firstCells = $width
             }
             $gaugeCells = [math]::Max((Get-TextCells '▓'), (Get-TextCells '░'))
-            $labelCells = Get-TextCells 'ϟ  · ▦  · ▰ '
+            $labelCells = Get-TextCells 'ϟ  │ ▦  │ ▰ '
             $n = 0
-            if ($firstCells + 3 + $labelCells + 30 * $gaugeCells -lt $width) { $n = 10 }
-            elseif ($firstCells + 3 + $labelCells + 15 * $gaugeCells -lt $width) { $n = 5 }
+            if ($firstCells + 2 + $labelCells + 30 * $gaugeCells -lt $width) { $n = 10 }
+            elseif ($firstCells + 2 + $labelCells + 15 * $gaugeCells -lt $width) { $n = 5 }
             if ($n) {
-                $first += " · $(Get-PromptReserveLine $state $n)"
+                $first += "  $(Get-PromptReserveLine $state $n)"
             } elseif (4 + $labelCells + 15 * $gaugeCells -lt $width) {
                 $n = if (4 + $labelCells + 30 * $gaugeCells -lt $width) { 10 } else { 5 }
                 $first += "`n${rail}┣━━ $reset$(Get-PromptReserveLine $state $n)"
@@ -536,12 +540,12 @@ function global:prompt {
             $first += "`n"
             $p = Get-FitText $p ([math]::Min(40, $width - 5)) -Tail
             $first += "${rail}┣━━ $reset$cyan$p$reset"
-            if (4 + (Get-TextCells $p) + 4 + (Get-TextCells $state.DirectoryInfo) -lt $width) {
-                $first += "${rail} ━━ $reset$($state.DirectoryInfo)`n"
+            if (4 + (Get-TextCells $p) + 3 + (Get-TextCells $state.DirectoryInfo) -lt $width) {
+                $first += " $major $($state.DirectoryInfo.Replace('│', $minor))`n"
                 $rows++
             } else {
                 $stats = Get-FitText $state.DirectoryInfo ($width - 5) -End
-                $first += "`n${rail}┣━━ $reset$stats`n"
+                $first += "`n${rail}┣━━ $reset$($stats.Replace('│', $minor))`n"
                 $rows += 2
             }
         }

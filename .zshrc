@@ -333,7 +333,7 @@ bindkey -M viins '^I' _first_tab
 
 ##### Prompt: bounded directory statistics, no Git lookup.
 typeset -gi LAST_STATUS=0 _dir_time=0
-typeset -g VIM_MODE=INS _exit_status='' _dir_path='' _dir_info='≡ ? · □ ? · ?'
+typeset -g VIM_MODE=INS _exit_status='' _dir_path='' _dir_info='≡ ? │ □ ? │ ?'
 zmodload -F zsh/stat b:zstat 2>/dev/null || :
 
 _directory_info() {
@@ -344,7 +344,7 @@ _directory_info() {
   local entry size='?' suffix='' label=B
   local -i files=0 dirs=0 bytes=0 unit=1 valid=1 seen=0
   _dir_path=$PWD
-  _dir_info='≡ ? · □ ? · ?'
+  _dir_info='≡ ? │ □ ? │ ?'
   if [[ -r . && -x . ]]; then
     # Y513 short-circuits glob traversal, including hidden entries; the extra
     # entry distinguishes complete results from a truncated sample.
@@ -374,7 +374,7 @@ _directory_info() {
       if (( unit == 1 )); then size="$bytes B"
       else printf -v size '%d.%d %s' "$((bytes / unit))" "$(((bytes % unit) * 10 / unit))" "$label"; fi
     fi
-    _dir_info="≡ $files · □ $dirs · $size$suffix"
+    _dir_info="≡ $files │ □ $dirs │ $size$suffix"
   fi
   _dir_time=$SECONDS
 }
@@ -513,7 +513,7 @@ _reserve_render() {
   _reserve_bar "$_reserve_cpu" "$n"; cpu=$REPLY
   _reserve_bar "$_reserve_mem" "$n"; mem=$REPLY
   _reserve_bar "$_reserve_dsk" "$n"; dsk=$REPLY
-  _reserve_line="ϟ $cpu · ▦ $mem · ▰ $dsk"
+  _reserve_line="ϟ $cpu %F{8}│%f ▦ $mem %F{8}│%f ▰ $dsk"
 }
 
 # The (m) length flag counts terminal cells rather than code points.
@@ -546,7 +546,7 @@ typeset -gi _prompt_width=0
 _update_prompt() {
   emulate -L zsh
   local mode_color=green mode_symbol=● host=${(%):-%m} value=${(%):-%~}
-  local display stats meta mode_label _reserve_line
+  local display stats meta mode_label _reserve_line major=" %B%F{blue}┃%f%b " minor="%F{8}│%f"
   local -i width=${COLUMNS:-80} budget path_cells meta_cells first_cells n gauge_cells
   local REPLY
   case $VIM_MODE in
@@ -570,7 +570,7 @@ _update_prompt() {
   }
   meta_cells=12
   if [[ -n $host ]]; then
-    meta="${host//\%/%%} · $meta"
+    meta="$meta${major}${host//\%/%%}"
     (( meta_cells += ${(m)#host} + 3 ))
   fi
   mode_label="%F{${mode_color}}$mode_symbol $VIM_MODE%f"
@@ -585,13 +585,13 @@ _update_prompt() {
   # Shade glyphs are normally one cell; honor the active locale's cell width.
   local shade=▓ empty=░
   gauge_cells=$(( ${(m)#shade} > ${(m)#empty} ? ${(m)#shade} : ${(m)#empty} ))
-  local labels='ϟ  · ▦  · ▰ '
+  local labels='ϟ  │ ▦  │ ▰ '
   local -i label_cells=${(m)#labels}
   n=0
-  if (( first_cells + 3 + label_cells + 30*gauge_cells < width )); then n=10
-  elif (( first_cells + 3 + label_cells + 15*gauge_cells < width )); then n=5; fi
+  if (( first_cells + 2 + label_cells + 30*gauge_cells < width )); then n=10
+  elif (( first_cells + 2 + label_cells + 15*gauge_cells < width )); then n=5; fi
   if (( n )); then
-    _reserve_render "$n"; PROMPT+=" · $_reserve_line"
+    _reserve_render "$n"; PROMPT+="  $_reserve_line"
   elif (( 4 + label_cells + 15*gauge_cells < width )); then
     n=5; (( 4 + label_cells + 30*gauge_cells < width )) && n=10
     _reserve_render "$n"; PROMPT+=$'\n'"%B%F{blue}┣━━ %f%b$_reserve_line"
@@ -601,11 +601,11 @@ _update_prompt() {
   _fit_text "$value" "$budget" path
   path_cells=${(m)#REPLY}; display=${REPLY//\%/%%}
   PROMPT+="%B%F{blue}┣━━ %f%b%F{cyan}$display%f"
-  if (( 4 + path_cells + 4 + ${(m)#_dir_info} < width )); then
-    PROMPT+="%B%F{blue} ━━ %f%b${_dir_info}"$'\n'
+  if (( 4 + path_cells + 3 + ${(m)#_dir_info} < width )); then
+    PROMPT+="${major}${_dir_info//│/$minor}"$'\n'
   else
     _fit_text "$_dir_info" "$((width-5))" end; stats=$REPLY
-    PROMPT+=$'\n'"%B%F{blue}┣━━ %f%b$stats"$'\n'
+    PROMPT+=$'\n'"%B%F{blue}┣━━ %f%b${stats//│/$minor}"$'\n'
   fi
   PROMPT+="%B%F{blue}┗━━%f%b%F{${mode_color}}❯%f "
 }

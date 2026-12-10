@@ -154,6 +154,9 @@ git config --global --fixed-value --unset-all include.path '~/.config/git/defaul
   A slow filesystem can still delay a refresh; no background cache is used.
 - The prompt uses a compact VHS-style heavy rail, geometric Vi-mode markers,
   a chevron and a red cross on failure (with the exit code in Bash/Zsh).
+  Date/time precedes the hostname and resource gauges. Bold blue `┃` separates
+  information groups; dim `│` separates metrics within a group. The path and
+  its directory statistics use the same hierarchy.
   The input always has its own line. Metadata splits across rows in narrow
   panes; paths retain a 40-cell middle-ellipsis cap. No background colors
   or right prompt. Bash keeps its live mode on the input line. Panes
@@ -161,9 +164,9 @@ git config --global --fixed-value --unset-all include.path '~/.config/git/defaul
   resize; Bash and PowerShell re-evaluate width on the next prompt (PowerShell
   also on Vi-mode repaint). Zsh and PowerShell use terminal cell widths where
   available; Bash estimates Unicode widths conservatively using UTF-8 bytes.
-- Reserve gauges on the host/time line show `ϟ` CPU, `▦` MEM and `▰` DSK
-  headroom: `▓`
-  is remaining reserve, `░` is consumed capacity, and `?` means unavailable.
+- Reserve gauges in the system group show `ϟ` CPU, `▦` MEM and `▰` DSK
+  headroom: `▓` is remaining reserve, `░` is consumed capacity, and `?` means
+  unavailable.
   Green/amber/red indicate high/medium/low reserve. Ten cells fit wide panes,
   five fit tighter panes; gauges move to their own row or disappear if needed.
   CPU and memory samples refresh after five seconds (15 on Windows), only
