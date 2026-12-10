@@ -143,23 +143,25 @@ git config --global --fixed-value --unset-all include.path '~/.config/git/defaul
   OSC 52 copy mode with a compatible terminal.
 - Optional: fzf (shell integration requires 0.48+), fd/fdfind, zoxide, eza, ripgrep,
   bat, jq. Install independently if desired; no automatic installs.
-- The prompt never calls Git. `FILE` counts immediate files, `DIR` counts immediate
-  directories, and the size is the combined apparent size of those files.
+- The prompt never calls Git or enumerates directory entries. Run `sysinfo`
+  for detailed gauges and directory statistics. `FILE` counts immediate files,
+  `DIR` counts immediate directories, and the size is the combined apparent
+  size of those files.
   Hidden entries are included; symlinks/reparse points are excluded. Bash and
   Zsh count regular files only; PowerShell counts non-link .NET FileInfo entries.
-- Results refresh on directory changes or after 30 seconds, at the next prompt.
+- Directory results refresh on `sysinfo` after a directory change or 30 seconds.
   At most 512 entries are inspected per refresh. A `+` after a count or before
   a size unit marks a partial result (a lower bound), e.g. `FILE 480+ │ DIR 32+
   │ 2.4+ GiB`. `?` marks unavailable information. Enumeration is non-recursive.
   Bash uses
   standard find/stat only on refresh; Zsh and PowerShell use native facilities.
-  A slow filesystem can still delay a refresh; no background cache is used.
+  A slow filesystem can still delay `sysinfo`; no background cache is used.
 - The prompt uses a compact VHS-style heavy rail, geometric Vi-mode markers,
   a chevron and a red cross on failure (with the exit code in Bash/Zsh).
-  Failures appear at the end of the system information, after any gauges.
-  Date/time precedes the hostname and resource gauges. Bold blue `┃` separates
-  information groups; dim `│` separates metrics within a group. The path and
-  its directory statistics use the same hierarchy.
+  Failures appear at the end of the system information, after any warnings.
+  Date/time precedes the hostname and any resource warnings. Bold blue `┃`
+  separates information groups; dim `│` separates warnings within a group.
+  The path has its own line, without directory statistics.
   The input always has its own line. Metadata splits across rows in narrow
   panes; paths retain a 40-cell middle-ellipsis cap. No background colors
   or right prompt. Bash keeps its live mode on the input line. Panes
@@ -167,13 +169,16 @@ git config --global --fixed-value --unset-all include.path '~/.config/git/defaul
   resize; Bash and PowerShell re-evaluate width on the next prompt (PowerShell
   also on Vi-mode repaint). Zsh and PowerShell use terminal cell widths where
   available; Bash estimates Unicode widths conservatively using UTF-8 bytes.
-- The resource group shows `CPU`, `MEM` and `DSK` with fixed five-cell gauges.
-  `▓` is remaining reserve, `░` is consumed capacity, and a centered `?`
-  means unavailable. Four or five filled cells are green, two or three amber,
-  and one red (zero is empty). A bold `┃` separates resources from the host.
-  The entire gauge group moves to its own row or disappears if needed.
-  CPU and memory samples refresh after five seconds (15 on Windows), only
-  on a new prompt. Linux uses CPU idle tick deltas and MemAvailable (or a
+- Resource warnings appear only when available reserve is low: amber `△`
+  (CPU <20%, MEM <20%, DSK <15%) or red `▲` (CPU <5%, MEM <10%, DSK <5%).
+  Healthy and unavailable readings are omitted. Warnings wrap onto additional
+  rows when needed; the exit marker stays last. `sysinfo` shows the existing
+  five-cell gauges: `▓` remaining reserve, `░` consumed, `?` unavailable.
+  Four or five filled cells are green, two or three amber, and one red (zero
+  is empty); gauge colors represent fill levels, not warning thresholds.
+  CPU and memory samples refresh after five seconds (15 on Windows), either
+  on a new prompt or when running `sysinfo`. Linux uses CPU idle tick deltas
+  and MemAvailable (or a
   cache-aware fallback); macOS estimates CPU from per-process usage and memory
   from free/inactive/speculative pages. FreeBSD Bash/Zsh use kern.cp_time and
   VM page counters. Windows PowerShell uses processor idle and free memory CIM

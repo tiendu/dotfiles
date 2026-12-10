@@ -454,6 +454,33 @@ function Get-PromptReserveLine {
     "CPU $(Get-PromptReserveBar $State.ReserveCpu) $minor MEM $(Get-PromptReserveBar $State.ReserveMem) $minor DSK $(Get-PromptReserveBar $State.ReserveDsk)"
 }
 
+# Detailed statistics on demand; do not enumerate directories in the prompt.
+function sysinfo {
+    $nativeExit = $global:LASTEXITCODE
+    $state = $global:PromptState
+    $location = $executionContext.SessionState.Path.CurrentLocation
+    try {
+        Update-PromptReserve $state
+        Update-PromptReserveDisk $state $location
+        if ($location.Provider.Name -eq 'FileSystem') {
+            $directory = $location.ProviderPath
+            $now = [Environment]::TickCount64
+            if ($state.DirectoryPath -cne $directory -or $now - $state.DirectoryTime -ge 30000) {
+                $state.DirectoryInfo = Get-PromptDirectoryInfo $directory
+                $state.DirectoryPath = $directory
+                $state.DirectoryTime = [Environment]::TickCount64
+            }
+        } else {
+            $state.DirectoryPath = $null
+            $state.DirectoryInfo = 'FILE ? │ DIR ? │ ?'
+        }
+        Get-PromptReserveLine $state
+        $state.DirectoryInfo
+    } finally {
+        $global:LASTEXITCODE = $nativeExit
+    }
+}
+
 function global:prompt {
     $ok = $?
     $nativeExit = $global:LASTEXITCODE
@@ -467,18 +494,6 @@ function global:prompt {
             $state.Mode = 'INS'
             Update-PromptReserve $state
             Update-PromptReserveDisk $state $location
-            if ($location.Provider.Name -eq 'FileSystem') {
-                $directory = $location.ProviderPath
-                $now = [Environment]::TickCount64
-                if ($state.DirectoryPath -cne $directory -or $now - $state.DirectoryTime -ge 30000) {
-                    $state.DirectoryInfo = Get-PromptDirectoryInfo $directory
-                    $state.DirectoryPath = $directory
-                    $state.DirectoryTime = [Environment]::TickCount64
-                }
-            } else {
-                $state.DirectoryPath = $null
-                $state.DirectoryInfo = 'FILE ? │ DIR ? │ ?'
-            }
         }
 
         $p = $location.Path
@@ -530,25 +545,38 @@ function global:prompt {
                 $rows = 2
                 $firstCells = $width
             }
-            $gaugeCells = [math]::Max((Get-TextCells '▓'), (Get-TextCells '░'))
-            $reserveCells = (Get-TextCells 'CPU  │ MEM  │ DSK ') + 15 * $gaugeCells
-            if ($firstCells + (Get-TextCells ' ┃ ') + $reserveCells -lt $width) {
-                $first += " $major $(Get-PromptReserveLine $state)"
-            } elseif (4 + $reserveCells + $fail.Length -lt $width) {
-                $first += "`n${rail}┣━━ $reset$(Get-PromptReserveLine $state)"
-                $rows++
+            # Resource warnings only; reserve space for the failure marker.
+            $separator = " $major "
+            $separatorCells = Get-TextCells ' ┃ '
+            foreach ($spec in @(
+                @{ Name = 'CPU'; Value = $state.ReserveCpu; Warn = 20; Critical = 5 }
+                @{ Name = 'MEM'; Value = $state.ReserveMem; Warn = 20; Critical = 10 }
+                @{ Name = 'DSK'; Value = $state.ReserveDsk; Warn = 15; Critical = 5 }
+            )) {
+                if ("$($spec.Value)" -notmatch '^\d{1,3}$' -or [int]$spec.Value -ge $spec.Warn) { continue }
+                if ([int]$spec.Value -lt $spec.Critical) {
+                    $mark = '▲'; $color = $red
+                } else {
+                    $mark = '△'; $color = $PSStyle.Foreground.Yellow
+                }
+                $warning = "$mark $($spec.Name)"
+                $warningCells = Get-TextCells $warning
+                if ($firstCells + $separatorCells + $warningCells -lt $width) {
+                    $first += $separator
+                    $firstCells += $separatorCells + $warningCells
+                } else {
+                    $first += "`n${rail}┣━━ $reset"
+                    $firstCells = 4 + $warningCells + $fail.Length
+                    $rows++
+                }
+                $first += $PSStyle.Bold + $color + $warning + $reset
+                $separator = " $minor "
+                $separatorCells = Get-TextCells ' │ '
             }
             $first += "$red$fail$reset`n"
             $p = Get-FitText $p ([math]::Min(40, $width - 5)) -Tail
-            $first += "${rail}┣━━ $reset$cyan$p$reset"
-            if (4 + (Get-TextCells $p) + 3 + (Get-TextCells $state.DirectoryInfo) -lt $width) {
-                $first += " $major $($state.DirectoryInfo.Replace('│', $minor))`n"
-                $rows++
-            } else {
-                $stats = Get-FitText $state.DirectoryInfo ($width - 5) -End
-                $first += "`n${rail}┣━━ $reset$($stats.Replace('│', $minor))`n"
-                $rows += 2
-            }
+            $first += "${rail}┣━━ $reset$cyan$p$reset`n"
+            $rows++
         }
         # PSReadLine needs the number of metadata lines above input.
         if ($state.PromptRows -ne $rows -and (Get-Module PSReadLine)) {

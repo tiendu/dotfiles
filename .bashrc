@@ -407,6 +407,19 @@ _reserve_render() {
   _reserve_line="CPU $cpu \[\e[90m\]│\[\e[0m\] MEM $mem \[\e[90m\]│\[\e[0m\] DSK $dsk"
 }
 
+# Detailed statistics on demand; do not enumerate directories in the prompt.
+sysinfo() {
+  local _reserve_line
+  _reserve_sample
+  _reserve_disk_sample
+  _directory_info
+  _reserve_render
+  # Convert Bash prompt escapes into ordinary ANSI output.
+  _reserve_line=${_reserve_line//\\[/}
+  _reserve_line=${_reserve_line//\\]/}
+  printf '%b\n%s\n' "$_reserve_line" "$_dir_info"
+}
+
 # Bash has no wcwidth builtin. Count UTF-8 bytes conservatively, except for
 # our fixed single-cell prompt glyphs. Return the estimate in REPLY.
 _cells() {
@@ -442,7 +455,7 @@ _fit_text() {
 
 _render_prompt() {
   local width=${COLUMNS:-80} host=${HOSTNAME%%.*} value=$PWD budget REPLY _fitted
-  local path_cells fail_cells compact=0 first_cells _reserve_line
+  local fail_cells compact=0 first_cells
   [[ $width =~ ^[0-9]+$ ]] || width=80
   host=${host:-localhost}
   host=${host//[[:cntrl:]]/?}
@@ -474,29 +487,26 @@ _render_prompt() {
     PS1+=' \[\e[1;34m\]┃\[\e[0m\] ${_prompt_host}'
     _cells "$_prompt_host"; (( first_cells += REPLY+3 ))
   fi
-  # Three 9-cell gauges plus two 3-cell separators occupy 33 cells.
-  if (( first_cells + 3 + 33 < width )); then
-    _reserve_render
-    PS1+=' \[\e[1;34m\]┃\[\e[0m\] '; PS1+="$_reserve_line"
-  elif (( 4 + 33 + fail_cells < width )); then
-    _reserve_render
-    PS1+='\n\[\e[1;34m\]┣━━ \[\e[0m\]'; PS1+="$_reserve_line"
-  fi
+  # Resource warnings only. Reserve space for the failure marker on each row.
+  local spec metric reserve warn critical mark color separator=' \[\e[1;34m\]┃\[\e[0m\] '
+  for spec in "CPU:$_reserve_cpu:20:5" "MEM:$_reserve_mem:20:10" "DSK:$_reserve_dsk:15:5"; do
+    IFS=: read -r metric reserve warn critical <<< "$spec"
+    [[ $reserve =~ ^[0-9]+$ ]] && (( reserve < warn )) || continue
+    if (( reserve < critical )); then mark=▲; color=31
+    else mark=△; color=33; fi
+    if (( first_cells + 3 + 5 < width )); then
+      PS1+="$separator"; (( first_cells += 8 ))
+    else
+      PS1+='\n\[\e[1;34m\]┣━━ \[\e[0m\]'
+      first_cells=$((4+5+fail_cells))
+    fi
+    PS1+="\[\e[1;${color}m\]$mark $metric\[\e[0m\]"
+    separator=' \[\e[90m\]│\[\e[0m\] '
+  done
   PS1+='\[\e[31m\]${_exit_status}\[\e[0m\]\n'
   budget=$((width-5)); (( budget > 40 )) && budget=40
   _fit_text "$value" "$budget" path; _prompt_path=$_fitted
-  _cells "$_prompt_path"; path_cells=$REPLY
-  _cells "$_dir_info"
-  PS1+='\[\e[1;34m\]┣━━ \[\e[0;36m\]${_prompt_path}\[\e[0m\]'
-  local minor='\[\e[90m\]│\[\e[0m\]'
-  if (( 4 + path_cells + 3 + REPLY < width )); then
-    _prompt_stats=$_dir_info
-    PS1+='\[\e[1;34m\] ┃ \[\e[0m\]'
-  else
-    _fit_text "$_dir_info" "$((width-5))" end; _prompt_stats=$_fitted
-    PS1+='\n\[\e[1;34m\]┣━━ \[\e[0m\]'
-  fi
-  PS1+="${_prompt_stats//│/"$minor"}"'\n'
+  PS1+='\[\e[1;34m\]┣━━ \[\e[0;36m\]${_prompt_path}\[\e[0m\]\n'
   # The final line begins with Readline's Vi-mode rail, not a right prompt.
   PS1+='❯ '
 }
@@ -504,7 +514,6 @@ _render_prompt() {
 _prompt() {
   local rc=$? status=''
   history -a; history -n
-  _directory_info
   _reserve_sample
   _reserve_disk_sample
   (( rc )) && status=" ✗ $rc"

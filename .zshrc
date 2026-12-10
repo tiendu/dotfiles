@@ -519,6 +519,18 @@ _reserve_render() {
   _reserve_line="CPU $cpu %F{8}│%f MEM $mem %F{8}│%f DSK $dsk"
 }
 
+# Detailed statistics on demand; do not enumerate directories in the prompt.
+sysinfo() {
+  emulate -L zsh
+  local _reserve_line
+  _reserve_sample
+  _reserve_disk_sample
+  _directory_info
+  _reserve_render
+  print -Pr -- "$_reserve_line"
+  print -r -- "$_dir_info"
+}
+
 # The (m) length flag counts terminal cells rather than code points.
 _fit_text() {
   emulate -L zsh
@@ -549,8 +561,8 @@ typeset -gi _prompt_width=0
 _update_prompt() {
   emulate -L zsh
   local mode_color=green mode_symbol=● host=${(%):-%m} value=${(%):-%~}
-  local display stats meta mode_label _reserve_line major=" %B%F{blue}┃%f%b " minor="%F{8}│%f"
-  local -i width=${COLUMNS:-80} budget path_cells meta_cells first_cells gauge_cells
+  local display meta mode_label major=" %B%F{blue}┃%f%b " minor="%F{8}│%f"
+  local -i width=${COLUMNS:-80} budget meta_cells first_cells
   local REPLY
   case $VIM_MODE in
     NOR) mode_color=yellow; mode_symbol=■ ;;
@@ -583,29 +595,32 @@ _update_prompt() {
     PROMPT+=" $meta"
   else
     PROMPT+=$'\n'"%B%F{blue}┣━━ %f%b$meta"
-    first_cells=$width  # keep gauges on their own row when metadata wrapped
+    first_cells=$width  # keep warnings on their own row when metadata wrapped
   fi
-  # Shade glyphs are normally one cell; honor the active locale's cell width.
-  local shade=▓ empty=░
-  gauge_cells=$(( ${(m)#shade} > ${(m)#empty} ? ${(m)#shade} : ${(m)#empty} ))
-  local labels='CPU  │ MEM  │ DSK ' major_plain=' ┃ '
-  local -i reserve_cells=$(( ${(m)#labels} + 15*gauge_cells ))
-  if (( first_cells + ${(m)#major_plain} + reserve_cells < width )); then
-    _reserve_render; PROMPT+="${major}${_reserve_line}"
-  elif (( 4 + reserve_cells + ${(m)#_exit_status} < width )); then
-    _reserve_render; PROMPT+=$'\n'"%B%F{blue}┣━━ %f%b$_reserve_line"
-  fi
+  # Resource warnings only; measure the actual display cells.
+  local spec metric reserve warn critical mark color plain separator=$major
+  local major_plain=' ┃ ' minor_plain=' │ '
+  local -i separator_cells=${(m)#major_plain} warning_cells
+  for spec in "CPU:$_reserve_cpu:20:5" "MEM:$_reserve_mem:20:10" "DSK:$_reserve_dsk:15:5"; do
+    IFS=: read -r metric reserve warn critical <<< "$spec"
+    [[ $reserve == <0-100> ]] && (( reserve < warn )) || continue
+    if (( reserve < critical )); then mark=▲; color=red
+    else mark=△; color=yellow; fi
+    plain="$mark $metric"; warning_cells=${(m)#plain}
+    if (( first_cells + separator_cells + warning_cells < width )); then
+      PROMPT+="$separator"; (( first_cells += separator_cells + warning_cells ))
+    else
+      PROMPT+=$'\n'"%B%F{blue}┣━━ %f%b"
+      first_cells=$((4+warning_cells+${(m)#_exit_status}))
+    fi
+    PROMPT+="%B%F{$color}$plain%f%b"
+    separator=" $minor "; separator_cells=${(m)#minor_plain}
+  done
   PROMPT+="%F{red}${_exit_status}%f"$'\n'
   budget=$((width-5)); (( budget > 40 )) && budget=40
   _fit_text "$value" "$budget" path
-  path_cells=${(m)#REPLY}; display=${REPLY//\%/%%}
-  PROMPT+="%B%F{blue}┣━━ %f%b%F{cyan}$display%f"
-  if (( 4 + path_cells + 3 + ${(m)#_dir_info} < width )); then
-    PROMPT+="${major}${_dir_info//│/$minor}"$'\n'
-  else
-    _fit_text "$_dir_info" "$((width-5))" end; stats=$REPLY
-    PROMPT+=$'\n'"%B%F{blue}┣━━ %f%b${stats//│/$minor}"$'\n'
-  fi
+  display=${REPLY//\%/%%}
+  PROMPT+="%B%F{blue}┣━━ %f%b%F{cyan}$display%f"$'\n'
   PROMPT+="%B%F{blue}┗━━%f%b%F{${mode_color}}❯%f "
 }
 
@@ -626,7 +641,6 @@ _prompt_precmd() {
   LAST_STATUS=$?
   _exit_status=''
   (( LAST_STATUS )) && _exit_status=" ✗ $LAST_STATUS"
-  _directory_info
   _reserve_sample
   _reserve_disk_sample
   _update_prompt
