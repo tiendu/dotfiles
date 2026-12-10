@@ -161,6 +161,25 @@ git config --global --fixed-value --unset-all include.path '~/.config/git/defaul
   resize; Bash and PowerShell re-evaluate width on the next prompt (PowerShell
   also on Vi-mode repaint). Zsh and PowerShell use terminal cell widths where
   available; Bash estimates Unicode widths conservatively using UTF-8 bytes.
+- Reserve gauges on the host/time line show `ϟ` CPU, `▦` MEM and `▰` DSK
+  headroom: `▓`
+  is remaining reserve, `░` is consumed capacity, and `?` means unavailable.
+  Green/amber/red indicate high/medium/low reserve. Ten cells fit wide panes,
+  five fit tighter panes; gauges move to their own row or disappear if needed.
+  CPU and memory samples refresh after five seconds (15 on Windows), only
+  on a new prompt. Linux uses CPU idle tick deltas and MemAvailable (or a
+  cache-aware fallback); macOS estimates CPU from per-process usage and memory
+  from free/inactive/speculative pages. FreeBSD Bash/Zsh use kern.cp_time and
+  VM page counters. Windows PowerShell uses processor idle and free memory CIM
+  counters. Unsupported readings and the first CPU delta show `?`.
+  DSK measures user-available space divided by total filesystem capacity,
+  using POSIX df on Unix and .NET DriveInfo on Windows drive-letter volumes.
+  It refreshes when the working directory changes or after 30 seconds, not
+  on Vi-mode repaint. Windows uses the drive root; folder-mounted volumes and
+  UNC paths may not be represented correctly or may show `?`.
+  Disk space is not disk I/O throughput. Network mounts may delay a refresh.
+  Each profile is self-contained; no sleep, daemon, Git query or third-party tool.
+  Samples can span idle time between commands; this is not live monitoring.
 - Arrowless Insert-mode editing: Ctrl+F (forward / accept history suggestion
   in Zsh and PSReadLine), Ctrl+B (back), Ctrl+A/E (line start/end), Ctrl+P/N
   (previous/next history), Ctrl+R (reverse history search), Ctrl+Space (complete),

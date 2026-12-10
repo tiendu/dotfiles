@@ -379,6 +379,143 @@ _directory_info() {
   _dir_time=$SECONDS
 }
 
+# Sampling occurs only in precmd, never in Vi-mode or resize redraws.
+typeset -gi _reserve_time=-10
+typeset -g _reserve_snapshot='' _reserve_cpu='?' _reserve_mem='?' _reserve_dsk='?'
+typeset -gi _reserve_disk_time=-30
+typeset -g _reserve_disk_path=''
+# Native OS counters; no helper script or sampling delay.
+_reserve_collect() {
+  emulate -L zsh
+  setopt NULL_GLOB
+  local ncpu bytes
+  case $OSTYPE in
+    linux*)
+      # Separate getline calls: a missing counter must not hide the others.
+      LC_ALL=C command awk '
+        BEGIN {
+          if ((getline < "/proc/stat") > 0 && $1=="cpu" && NF>=9) {
+            total=0; for(i=2;i<=9;i++) total+=$i
+            printf "C %.0f %.0f\n", total, $5
+          }
+          close("/proc/stat")
+          while ((getline < "/proc/meminfo") > 0) {
+            if ($1=="MemTotal:") totalmem=$2
+            if ($1=="MemAvailable:") { available=$2; have=1 }
+            if ($1=="MemFree:") { free=$2; havefree=1 }
+            if ($1=="Buffers:") buffers=$2
+            if ($1=="Cached:") cached=$2
+            if ($1=="SReclaimable:") reclaim=$2
+            if ($1=="Shmem:") shmem=$2
+          }
+          close("/proc/meminfo")
+          if(!have && havefree) { available=free+buffers+cached+reclaim-shmem; have=1 }
+          if(totalmem>0 && have) print "M", 100*available/totalmem
+        }' 2>/dev/null
+      ;;
+    freebsd*)
+      LC_ALL=C /sbin/sysctl -n kern.cp_time 2>/dev/null | LC_ALL=C command awk '
+        NF==5 { for(i=1;i<=5;i++) total+=$i; printf "C %.0f %.0f\n",total,$5 }'
+      LC_ALL=C /sbin/sysctl vm.stats.vm.v_page_count vm.stats.vm.v_free_count vm.stats.vm.v_inactive_count vm.stats.vm.v_cache_count 2>/dev/null | LC_ALL=C command awk '
+        $1=="vm.stats.vm.v_page_count:" { total=$2 }
+        $1=="vm.stats.vm.v_free_count:" { free=$2; f=1 }
+        $1=="vm.stats.vm.v_inactive_count:" { inactive=$2; a=1 }
+        $1=="vm.stats.vm.v_cache_count:" { cache=$2 }
+        END { if(total>0 && f && a) print "M",100*(free+inactive+cache)/total }'
+      ;;
+    darwin*)
+      ncpu=$(/usr/sbin/sysctl -n hw.logicalcpu 2>/dev/null)
+      LC_ALL=C /bin/ps -A -o %cpu= 2>/dev/null | LC_ALL=C command awk -v n="$ncpu" '
+        NF==1 && $1 ~ /^[0-9]+([.][0-9]+)?$/ { sum+=$1; seen++ }
+        END { if(n>0 && seen) print "P", 100-sum/n }'
+      bytes=$(/usr/sbin/sysctl -n hw.memsize 2>/dev/null)
+      LC_ALL=C /usr/bin/vm_stat 2>/dev/null | LC_ALL=C command awk -v bytes="$bytes" '
+        NR==1 { for(i=1;i<=NF;i++) if($i=="of") page=$(i+1) }
+        /^Pages free:/ { free=$NF+0; f=1 }
+        /^Pages inactive:/ { inactive=$NF+0; a=1 }
+        /^Pages speculative:/ { speculative=$NF+0 }
+        END { if(bytes>0 && page>0 && f && a) print "M", 100*page*(free+inactive+speculative)/bytes }'
+      ;;
+  esac
+  return 0
+}
+
+_reserve_sample() {
+  emulate -L zsh
+  setopt NULL_GLOB
+  (( SECONDS - _reserve_time >= 0 && SECONDS - _reserve_time < 5 )) && return 0
+  _reserve_time=$SECONDS
+  local sample
+  # State is passed as data, not evaluated or written to disk.
+  sample=$(_reserve_collect | LC_ALL=C command awk -v prev="$_reserve_snapshot" '
+    function percent(v) { if(v<0) v=0; if(v>100) v=100; return int(v+0.5) }
+    BEGIN {
+      cpu=mem="?"; split(prev,p," "); oldtotal=p[1]+0; oldidle=p[2]+0
+    }
+    $1=="C" {
+      total=$2; idle=$3
+      if(oldtotal>0 && total>oldtotal && idle>=oldidle && idle-oldidle<=total-oldtotal)
+        cpu=percent(100*(idle-oldidle)/(total-oldtotal))
+    }
+    $1=="P" { cpu=percent($2) }
+    $1=="M" { mem=percent($2) }
+    END { printf "%s|%s|%.0f %.0f\n", cpu,mem,total,idle }
+  ' 2>/dev/null) || sample=''
+  if [[ $sample == *'|'*'|'* ]]; then
+    IFS='|' read -r _reserve_cpu _reserve_mem _reserve_snapshot <<< "$sample"
+  else
+    _reserve_cpu='?' _reserve_mem='?' _reserve_snapshot=''
+  fi
+  return 0
+}
+
+# Cache the current filesystem independently; refresh immediately after cd.
+_reserve_disk_sample() {
+  emulate -L zsh
+  [[ $_reserve_disk_path == "$PWD" ]] && (( SECONDS - _reserve_disk_time >= 0 && SECONDS - _reserve_disk_time < 30 )) && return 0
+  _reserve_disk_path=$PWD
+  _reserve_disk_time=$SECONDS
+  _reserve_dsk='?'
+  local report value
+  # POSIX df: available blocks / total blocks (excludes reserved blocks from available).
+  # Use the current directory, not the root disk. Handle spaces in mount/device names.
+  report=$(LC_ALL=C command df -Pk . 2>/dev/null) || return 0
+  value=$(printf '%s\n' "$report" | LC_ALL=C command awk '
+    NR>1 { for(i=2;i+4<=NF;i++) {
+      if($i ~ /^[0-9]+$/ && $(i+1) ~ /^[0-9]+$/ && $(i+2) ~ /^-?[0-9]+$/ && $(i+3) ~ /^[0-9]+%$/ && $i>0) {
+        v=100*$(i+2)/$i; if(v<0)v=0; if(v>100)v=100; print int(v+0.5); exit
+      }
+    }}') || return 0
+  case $value in ''|*[!0-9]*) ;; *) _reserve_dsk=$value ;; esac
+  return 0
+}
+
+_reserve_bar() {
+  emulate -L zsh
+  local v=$1 color=red bar=''
+  local -i n=$2 filled=0 i
+  if [[ $v == <0-100> ]]; then
+    filled=$(((v*n+50)/100))
+    if (( v >= 60 )); then color=green; elif (( v >= 25 )); then color=yellow; fi
+    for ((i=0;i<filled;i++)); do bar+=▓; done
+    bar="%B%F{$color}$bar%f%b%F{8}"
+    for ((i=filled;i<n;i++)); do bar+=░; done
+  else
+    bar='%F{8}?'
+  fi
+  REPLY="$bar%f"
+}
+
+_reserve_render() {
+  emulate -L zsh
+  local -i n=$1
+  local cpu mem dsk REPLY
+  _reserve_bar "$_reserve_cpu" "$n"; cpu=$REPLY
+  _reserve_bar "$_reserve_mem" "$n"; mem=$REPLY
+  _reserve_bar "$_reserve_dsk" "$n"; dsk=$REPLY
+  _reserve_line="ϟ $cpu · ▦ $mem · ▰ $dsk"
+}
+
 # The (m) length flag counts terminal cells rather than code points.
 _fit_text() {
   emulate -L zsh
@@ -409,8 +546,8 @@ typeset -gi _prompt_width=0
 _update_prompt() {
   emulate -L zsh
   local mode_color=green mode_symbol=● host=${(%):-%m} value=${(%):-%~}
-  local display stats meta mode_label
-  local -i width=${COLUMNS:-80} budget path_cells meta_cells
+  local display stats meta mode_label _reserve_line
+  local -i width=${COLUMNS:-80} budget path_cells meta_cells first_cells n gauge_cells
   local REPLY
   case $VIM_MODE in
     NOR) mode_color=yellow; mode_symbol=■ ;;
@@ -438,11 +575,28 @@ _update_prompt() {
   fi
   mode_label="%F{${mode_color}}$mode_symbol $VIM_MODE%f"
   PROMPT="%B%F{blue}┏━━┫ %f%b${mode_label}%B%F{blue} ┣━━%f%b"
-  if (( 15 + meta_cells + ${(m)#_exit_status} < width )); then
-    PROMPT+=" $meta%F{red}${_exit_status}%f"$'\n'
+  first_cells=$((15 + meta_cells + ${(m)#_exit_status}))
+  if (( first_cells < width )); then
+    PROMPT+=" $meta%F{red}${_exit_status}%f"
   else
-    PROMPT+=$'\n'"%B%F{blue}┣━━ %f%b$meta%F{red}${_exit_status}%f"$'\n'
+    PROMPT+=$'\n'"%B%F{blue}┣━━ %f%b$meta%F{red}${_exit_status}%f"
+    first_cells=$width  # keep gauges on their own row when metadata wrapped
   fi
+  # Shade glyphs are normally one cell; honor the active locale's cell width.
+  local shade=▓ empty=░
+  gauge_cells=$(( ${(m)#shade} > ${(m)#empty} ? ${(m)#shade} : ${(m)#empty} ))
+  local labels='ϟ  · ▦  · ▰ '
+  local -i label_cells=${(m)#labels}
+  n=0
+  if (( first_cells + 3 + label_cells + 30*gauge_cells < width )); then n=10
+  elif (( first_cells + 3 + label_cells + 15*gauge_cells < width )); then n=5; fi
+  if (( n )); then
+    _reserve_render "$n"; PROMPT+=" · $_reserve_line"
+  elif (( 4 + label_cells + 15*gauge_cells < width )); then
+    n=5; (( 4 + label_cells + 30*gauge_cells < width )) && n=10
+    _reserve_render "$n"; PROMPT+=$'\n'"%B%F{blue}┣━━ %f%b$_reserve_line"
+  fi
+  PROMPT+=$'\n'
   budget=$((width-5)); (( budget > 40 )) && budget=40
   _fit_text "$value" "$budget" path
   path_cells=${(m)#REPLY}; display=${REPLY//\%/%%}
@@ -474,6 +628,8 @@ _prompt_precmd() {
   _exit_status=''
   (( LAST_STATUS )) && _exit_status=" ✗ $LAST_STATUS"
   _directory_info
+  _reserve_sample
+  _reserve_disk_sample
   _update_prompt
 }
 setopt PROMPT_PERCENT PROMPT_CR

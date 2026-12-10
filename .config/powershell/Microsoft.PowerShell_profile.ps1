@@ -222,6 +222,13 @@ $global:PromptState = @{
     DirectoryPath = $null
     DirectoryTime = 0L
     DirectoryInfo = '≡ ? · □ ? · ?'
+    ReserveTime = -15000L
+    ReserveCpuTicks = $null
+    ReserveDiskTime = -30000L
+    ReserveDiskPath = $null
+    ReserveCpu = '?'
+    ReserveMem = '?'
+    ReserveDsk = '?'
     PromptRows = 1
 }
 
@@ -298,6 +305,149 @@ function Get-FitText {
     '…'
 }
 
+# Keep all sampling logic in this profile; no Unix shell helper.
+function ConvertTo-PromptReserve {
+    param([double]$Value)
+    [int][math]::Floor([math]::Max(0.0, [math]::Min(100.0, $Value)) + 0.5)
+}
+
+# Disk space for the active filesystem; no performance counters or sampling delay.
+function Update-PromptReserveDisk {
+    param($State, $Location)
+    $now = [Environment]::TickCount64
+    if ($Location.Provider.Name -ne 'FileSystem') {
+        $State.ReserveDsk = '?'; $State.ReserveDiskPath = $null
+        return
+    }
+    $path = $Location.ProviderPath
+    if ($State.ReserveDiskPath -ceq $path -and $now - $State.ReserveDiskTime -ge 0 -and $now - $State.ReserveDiskTime -lt 30000) { return }
+    $State.ReserveDiskPath = $path
+    $State.ReserveDiskTime = $now
+    $State.ReserveDsk = '?'
+    try {
+        if ($IsWindows) {
+            # GetDiskFreeSpaceEx via .NET DriveInfo for normal drive-letter volumes.
+            $drive = [IO.DriveInfo]::new([IO.Path]::GetPathRoot($path))
+            if ($drive.IsReady -and $drive.TotalSize -gt 0) {
+                $State.ReserveDsk = ConvertTo-PromptReserve (100.0 * $drive.AvailableFreeSpace / $drive.TotalSize)
+            }
+        } else {
+            # Absolute paths cannot be mistaken for df options. No locale-sensitive decimals.
+            $report = & df -Pk $path 2>$null
+            if ($LASTEXITCODE -ne 0) { return }
+            foreach ($line in ($report | Select-Object -Skip 1)) {
+                if ($line -match '\s+(\d+)\s+\d+\s+(-?\d+)\s+\d+%\s+.+$') {
+                    $total = [double]$Matches[1]; $available = [double]$Matches[2]
+                    if ($total -gt 0) { $State.ReserveDsk = ConvertTo-PromptReserve (100.0 * $available / $total) }
+                    break
+                }
+            }
+        }
+    } catch {}
+}
+
+function Update-PromptReserve {
+    param($State)
+    $now = [Environment]::TickCount64
+    # CIM queries can be expensive; avoid polling them as often as Unix counters.
+    $interval = if ($IsWindows) { 15000 } else { 5000 }
+    if ($now - $State.ReserveTime -ge 0 -and $now - $State.ReserveTime -lt $interval) { return }
+    $State.ReserveTime = $now
+    $State.ReserveCpu = '?'; $State.ReserveMem = '?'
+    if ($IsWindows) {
+        try {
+            $cpu = Get-CimInstance -ClassName Win32_PerfFormattedData_PerfOS_Processor -Filter "Name='_Total'" -OperationTimeoutSec 2 -ErrorAction Stop
+            if ($null -ne $cpu.PercentIdleTime) { $State.ReserveCpu = ConvertTo-PromptReserve $cpu.PercentIdleTime }
+        } catch {}
+        try {
+            $os = Get-CimInstance -ClassName Win32_OperatingSystem -OperationTimeoutSec 2 -ErrorAction Stop
+            if ($os.TotalVisibleMemorySize -gt 0 -and $null -ne $os.FreePhysicalMemory) {
+                $State.ReserveMem = ConvertTo-PromptReserve (100.0 * $os.FreePhysicalMemory / $os.TotalVisibleMemorySize)
+            }
+        } catch {}
+    } elseif ($IsLinux) {
+        # Read each Linux counter independently, with no external process.
+        try {
+            $fields = [IO.File]::ReadLines('/proc/stat').GetEnumerator()
+            try {
+                if ($fields.MoveNext()) {
+                    $parts = $fields.Current.Trim() -split '\s+'
+                    if ($parts[0] -eq 'cpu' -and $parts.Count -ge 9) {
+                        $total = 0L
+                        foreach ($i in 1..8) { $total += [long]$parts[$i] }
+                        $idle = [long]$parts[4]
+                        $old = $State.ReserveCpuTicks
+                        if ($null -ne $old -and $total -gt $old.Total -and $idle -ge $old.Idle -and
+                            $idle - $old.Idle -le $total - $old.Total) {
+                            $State.ReserveCpu = ConvertTo-PromptReserve (100.0 * ($idle - $old.Idle) / ($total - $old.Total))
+                        }
+                        $State.ReserveCpuTicks = @{ Total = $total; Idle = $idle }
+                    } else { $State.ReserveCpuTicks = $null }
+                } else { $State.ReserveCpuTicks = $null }
+            } finally { $fields.Dispose() }
+        } catch { $State.ReserveCpuTicks = $null }
+        try {
+            $total = $null; $available = $null; $free = $null
+            $buffers = 0L; $cached = 0L; $reclaim = 0L; $shmem = 0L
+            foreach ($line in [IO.File]::ReadLines('/proc/meminfo')) {
+                if ($line -match '^MemTotal:\s+(\d+)') { $total = [long]$Matches[1] }
+                elseif ($line -match '^MemAvailable:\s+(\d+)') { $available = [long]$Matches[1] }
+                elseif ($line -match '^MemFree:\s+(\d+)') { $free = [long]$Matches[1] }
+                elseif ($line -match '^Buffers:\s+(\d+)') { $buffers = [long]$Matches[1] }
+                elseif ($line -match '^Cached:\s+(\d+)') { $cached = [long]$Matches[1] }
+                elseif ($line -match '^SReclaimable:\s+(\d+)') { $reclaim = [long]$Matches[1] }
+                elseif ($line -match '^Shmem:\s+(\d+)') { $shmem = [long]$Matches[1] }
+            }
+            if ($null -eq $available -and $null -ne $free) {
+                $available = $free + $buffers + $cached + $reclaim - $shmem
+            }
+            if ($total -gt 0 -and $null -ne $available) {
+                $State.ReserveMem = ConvertTo-PromptReserve (100.0 * $available / $total)
+            }
+        } catch {}
+    } elseif ($IsMacOS) {
+        try {
+            $ncpu = [int](& /usr/sbin/sysctl -n hw.logicalcpu 2>$null)
+            $sum = 0.0; $seen = 0
+            foreach ($line in (& /bin/ps -A -o '%cpu=' 2>$null)) {
+                $value = 0.0
+                if ([double]::TryParse($line.Trim().Replace(',', '.'), [Globalization.NumberStyles]::AllowDecimalPoint,
+                    [Globalization.CultureInfo]::InvariantCulture, [ref]$value)) { $sum += $value; $seen++ }
+            }
+            if ($ncpu -gt 0 -and $seen -gt 0) { $State.ReserveCpu = ConvertTo-PromptReserve (100.0 - $sum / $ncpu) }
+        } catch {}
+        try {
+            $bytes = [double](& /usr/sbin/sysctl -n hw.memsize 2>$null)
+            $page = $null; $free = $null; $inactive = $null; $speculative = 0.0
+            foreach ($line in (& /usr/bin/vm_stat 2>$null)) {
+                if ($line -match 'page size of\s+(\d+)') { $page = [double]$Matches[1] }
+                elseif ($line -match '^Pages free:\s+(\d+)') { $free = [double]$Matches[1] }
+                elseif ($line -match '^Pages inactive:\s+(\d+)') { $inactive = [double]$Matches[1] }
+                elseif ($line -match '^Pages speculative:\s+(\d+)') { $speculative = [double]$Matches[1] }
+            }
+            if ($bytes -gt 0 -and $page -gt 0 -and $null -ne $free -and $null -ne $inactive) {
+                $State.ReserveMem = ConvertTo-PromptReserve (100.0 * $page * ($free + $inactive + $speculative) / $bytes)
+            }
+        } catch {}
+    }
+}
+
+function Get-PromptReserveBar {
+    param($Value, [int]$Cells)
+    $dim = $PSStyle.Foreground.BrightBlack
+    $reset = $PSStyle.Reset
+    if ("$Value" -notmatch '^\d{1,3}$' -or [int]$Value -gt 100) { return $dim + '?' + $reset }
+    $v = [int]$Value
+    $filled = [int][math]::Floor(($v * $Cells + 50) / 100)
+    $color = if ($v -ge 60) { $PSStyle.Foreground.Green } elseif ($v -ge 25) { $PSStyle.Foreground.Yellow } else { $PSStyle.Foreground.Red }
+    $PSStyle.Bold + $color + ('▓' * $filled) + $reset + $dim + ('░' * ($Cells - $filled)) + $reset
+}
+
+function Get-PromptReserveLine {
+    param($State, [int]$Cells)
+    "ϟ $(Get-PromptReserveBar $State.ReserveCpu $Cells) · ▦ $(Get-PromptReserveBar $State.ReserveMem $Cells) · ▰ $(Get-PromptReserveBar $State.ReserveDsk $Cells)"
+}
+
 function global:prompt {
     $ok = $?
     $nativeExit = $global:LASTEXITCODE
@@ -309,6 +459,8 @@ function global:prompt {
             $state.Failed = -not $ok
             $state.LastJ = $null
             $state.Mode = 'INS'
+            Update-PromptReserve $state
+            Update-PromptReserveDisk $state $location
             if ($location.Provider.Name -eq 'FileSystem') {
                 $directory = $location.ProviderPath
                 $now = [Environment]::TickCount64
@@ -360,13 +512,28 @@ function global:prompt {
             $meta = [DateTime]::Now.ToString('dd MMM HH:mm', [Globalization.CultureInfo]::InvariantCulture).ToUpperInvariant()
             if ($machine) { $meta = "$machine · $meta" }
             $first = "${rail}┏━━┫ $reset$modeColor$label$reset${rail} ┣━━$reset"
-            if (15 + (Get-TextCells $meta) + $fail.Length -lt $width) {
-                $first += " $meta$red$fail$reset`n"
+            $firstCells = 15 + (Get-TextCells $meta) + $fail.Length
+            if ($firstCells -lt $width) {
+                $first += " $meta$red$fail$reset"
                 $rows = 1
             } else {
-                $first += "`n${rail}┣━━ $reset$meta$red$fail$reset`n"
+                $first += "`n${rail}┣━━ $reset$meta$red$fail$reset"
                 $rows = 2
+                $firstCells = $width
             }
+            $gaugeCells = [math]::Max((Get-TextCells '▓'), (Get-TextCells '░'))
+            $labelCells = Get-TextCells 'ϟ  · ▦  · ▰ '
+            $n = 0
+            if ($firstCells + 3 + $labelCells + 30 * $gaugeCells -lt $width) { $n = 10 }
+            elseif ($firstCells + 3 + $labelCells + 15 * $gaugeCells -lt $width) { $n = 5 }
+            if ($n) {
+                $first += " · $(Get-PromptReserveLine $state $n)"
+            } elseif (4 + $labelCells + 15 * $gaugeCells -lt $width) {
+                $n = if (4 + $labelCells + 30 * $gaugeCells -lt $width) { 10 } else { 5 }
+                $first += "`n${rail}┣━━ $reset$(Get-PromptReserveLine $state $n)"
+                $rows++
+            }
+            $first += "`n"
             $p = Get-FitText $p ([math]::Min(40, $width - 5)) -Tail
             $first += "${rail}┣━━ $reset$cyan$p$reset"
             if (4 + (Get-TextCells $p) + 4 + (Get-TextCells $state.DirectoryInfo) -lt $width) {
