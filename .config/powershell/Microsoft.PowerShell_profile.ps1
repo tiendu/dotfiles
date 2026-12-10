@@ -433,20 +433,21 @@ function Update-PromptReserve {
 }
 
 function Get-PromptReserveBar {
-    param($Value, [int]$Cells)
+    param($Value)
+    $Cells = 5
     $dim = $PSStyle.Foreground.BrightBlack
     $reset = $PSStyle.Reset
-    if ("$Value" -notmatch '^\d{1,3}$' -or [int]$Value -gt 100) { return $dim + '?' + $reset }
+    if ("$Value" -notmatch '^\d{1,3}$' -or [int]$Value -gt 100) { return $dim + '  ?  ' + $reset }
     $v = [int]$Value
     $filled = [int][math]::Floor(($v * $Cells + 50) / 100)
-    $color = if ($v -ge 60) { $PSStyle.Foreground.Green } elseif ($v -ge 25) { $PSStyle.Foreground.Yellow } else { $PSStyle.Foreground.Red }
+    $color = if ($filled -ge 4) { $PSStyle.Foreground.Green } elseif ($filled -ge 2) { $PSStyle.Foreground.Yellow } else { $PSStyle.Foreground.Red }
     $PSStyle.Bold + $color + ('▓' * $filled) + $reset + $dim + ('░' * ($Cells - $filled)) + $reset
 }
 
 function Get-PromptReserveLine {
-    param($State, [int]$Cells)
+    param($State)
     $minor = $PSStyle.Foreground.BrightBlack + '│' + $PSStyle.Reset
-    "ϟ $(Get-PromptReserveBar $State.ReserveCpu $Cells) $minor ▦ $(Get-PromptReserveBar $State.ReserveMem $Cells) $minor ▰ $(Get-PromptReserveBar $State.ReserveDsk $Cells)"
+    "CPU $(Get-PromptReserveBar $State.ReserveCpu) $minor MEM $(Get-PromptReserveBar $State.ReserveMem) $minor DSK $(Get-PromptReserveBar $State.ReserveDsk)"
 }
 
 function global:prompt {
@@ -526,15 +527,11 @@ function global:prompt {
                 $firstCells = $width
             }
             $gaugeCells = [math]::Max((Get-TextCells '▓'), (Get-TextCells '░'))
-            $labelCells = Get-TextCells 'ϟ  │ ▦  │ ▰ '
-            $n = 0
-            if ($firstCells + 2 + $labelCells + 30 * $gaugeCells -lt $width) { $n = 10 }
-            elseif ($firstCells + 2 + $labelCells + 15 * $gaugeCells -lt $width) { $n = 5 }
-            if ($n) {
-                $first += "  $(Get-PromptReserveLine $state $n)"
-            } elseif (4 + $labelCells + 15 * $gaugeCells + $fail.Length -lt $width) {
-                $n = if (4 + $labelCells + 30 * $gaugeCells + $fail.Length -lt $width) { 10 } else { 5 }
-                $first += "`n${rail}┣━━ $reset$(Get-PromptReserveLine $state $n)"
+            $reserveCells = (Get-TextCells 'CPU  │ MEM  │ DSK ') + 15 * $gaugeCells
+            if ($firstCells + (Get-TextCells ' ┃ ') + $reserveCells -lt $width) {
+                $first += " $major $(Get-PromptReserveLine $state)"
+            } elseif (4 + $reserveCells + $fail.Length -lt $width) {
+                $first += "`n${rail}┣━━ $reset$(Get-PromptReserveLine $state)"
                 $rows++
             }
             $first += "$red$fail$reset`n"

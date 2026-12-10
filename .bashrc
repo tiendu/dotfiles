@@ -382,25 +382,25 @@ _reserve_disk_sample() {
 }
 
 _reserve_bar() {
-  local v=$1 n=$2 filled=0 i color=90 bar=''
+  local v=$1 n=5 filled=0 i color=90 bar=''
   if [[ $v =~ ^[0-9]+$ ]] && (( v <= 100 )); then
     filled=$(((v*n+50)/100))
-    if (( v >= 60 )); then color=32; elif (( v >= 25 )); then color=33; else color=31; fi
+    if (( filled >= 4 )); then color=32; elif (( filled >= 2 )); then color=33; else color=31; fi
     for ((i=0;i<filled;i++)); do bar+=▓; done
     bar="\\[\\e[1;${color}m\\]$bar\\[\\e[0;90m\\]"
     for ((i=filled;i<n;i++)); do bar+=░; done
   else
-    bar='\[\e[90m\]?'
+    bar='\[\e[90m\]  ?  '
   fi
   REPLY="$bar\[\e[0m\]"
 }
 
 _reserve_render() {
-  local n=$1 cpu mem dsk REPLY
-  _reserve_bar "$_reserve_cpu" "$n"; cpu=$REPLY
-  _reserve_bar "$_reserve_mem" "$n"; mem=$REPLY
-  _reserve_bar "$_reserve_dsk" "$n"; dsk=$REPLY
-  _reserve_line="ϟ $cpu \[\e[90m\]│\[\e[0m\] ▦ $mem \[\e[90m\]│\[\e[0m\] ▰ $dsk"
+  local cpu mem dsk REPLY
+  _reserve_bar "$_reserve_cpu"; cpu=$REPLY
+  _reserve_bar "$_reserve_mem"; mem=$REPLY
+  _reserve_bar "$_reserve_dsk"; dsk=$REPLY
+  _reserve_line="CPU $cpu \[\e[90m\]│\[\e[0m\] MEM $mem \[\e[90m\]│\[\e[0m\] DSK $dsk"
 }
 
 # Bash has no wcwidth builtin. Count UTF-8 bytes conservatively, except for
@@ -438,7 +438,7 @@ _fit_text() {
 
 _render_prompt() {
   local width=${COLUMNS:-80} host=${HOSTNAME%%.*} value=$PWD budget REPLY _fitted
-  local path_cells fail_cells compact=0 first_cells n _reserve_line
+  local path_cells fail_cells compact=0 first_cells _reserve_line
   [[ $width =~ ^[0-9]+$ ]] || width=80
   host=${host:-localhost}
   host=${host//[[:cntrl:]]/?}
@@ -470,15 +470,12 @@ _render_prompt() {
     PS1+=' \[\e[1;34m\]┃\[\e[0m\] ${_prompt_host}'
     _cells "$_prompt_host"; (( first_cells += REPLY+3 ))
   fi
-  # Three single-cell labels, spaces and separators occupy 12 cells.
-  n=0
-  if (( first_cells + 2 + 42 < width )); then n=10
-  elif (( first_cells + 2 + 27 < width )); then n=5; fi
-  if (( n )); then
-    _reserve_render "$n"; PS1+="  $_reserve_line"
-  elif (( 4 + 27 + fail_cells < width )); then
-    n=5; (( 4 + 42 + fail_cells < width )) && n=10
-    _reserve_render "$n"
+  # Three 9-cell gauges plus two 3-cell separators occupy 33 cells.
+  if (( first_cells + 3 + 33 < width )); then
+    _reserve_render
+    PS1+=' \[\e[1;34m\]┃\[\e[0m\] '; PS1+="$_reserve_line"
+  elif (( 4 + 33 + fail_cells < width )); then
+    _reserve_render
     PS1+='\n\[\e[1;34m\]┣━━ \[\e[0m\]'; PS1+="$_reserve_line"
   fi
   PS1+='\[\e[31m\]${_exit_status}\[\e[0m\]\n'

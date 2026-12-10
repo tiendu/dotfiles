@@ -493,27 +493,26 @@ _reserve_disk_sample() {
 _reserve_bar() {
   emulate -L zsh
   local v=$1 color=red bar=''
-  local -i n=$2 filled=0 i
+  local -i n=5 filled=0 i
   if [[ $v == <0-100> ]]; then
     filled=$(((v*n+50)/100))
-    if (( v >= 60 )); then color=green; elif (( v >= 25 )); then color=yellow; fi
+    if (( filled >= 4 )); then color=green; elif (( filled >= 2 )); then color=yellow; fi
     for ((i=0;i<filled;i++)); do bar+=▓; done
     bar="%B%F{$color}$bar%f%b%F{8}"
     for ((i=filled;i<n;i++)); do bar+=░; done
   else
-    bar='%F{8}?'
+    bar='%F{8}  ?  '
   fi
   REPLY="$bar%f"
 }
 
 _reserve_render() {
   emulate -L zsh
-  local -i n=$1
   local cpu mem dsk REPLY
-  _reserve_bar "$_reserve_cpu" "$n"; cpu=$REPLY
-  _reserve_bar "$_reserve_mem" "$n"; mem=$REPLY
-  _reserve_bar "$_reserve_dsk" "$n"; dsk=$REPLY
-  _reserve_line="ϟ $cpu %F{8}│%f ▦ $mem %F{8}│%f ▰ $dsk"
+  _reserve_bar "$_reserve_cpu"; cpu=$REPLY
+  _reserve_bar "$_reserve_mem"; mem=$REPLY
+  _reserve_bar "$_reserve_dsk"; dsk=$REPLY
+  _reserve_line="CPU $cpu %F{8}│%f MEM $mem %F{8}│%f DSK $dsk"
 }
 
 # The (m) length flag counts terminal cells rather than code points.
@@ -547,7 +546,7 @@ _update_prompt() {
   emulate -L zsh
   local mode_color=green mode_symbol=● host=${(%):-%m} value=${(%):-%~}
   local display stats meta mode_label _reserve_line major=" %B%F{blue}┃%f%b " minor="%F{8}│%f"
-  local -i width=${COLUMNS:-80} budget path_cells meta_cells first_cells n gauge_cells
+  local -i width=${COLUMNS:-80} budget path_cells meta_cells first_cells gauge_cells
   local REPLY
   case $VIM_MODE in
     NOR) mode_color=yellow; mode_symbol=■ ;;
@@ -585,16 +584,12 @@ _update_prompt() {
   # Shade glyphs are normally one cell; honor the active locale's cell width.
   local shade=▓ empty=░
   gauge_cells=$(( ${(m)#shade} > ${(m)#empty} ? ${(m)#shade} : ${(m)#empty} ))
-  local labels='ϟ  │ ▦  │ ▰ '
-  local -i label_cells=${(m)#labels}
-  n=0
-  if (( first_cells + 2 + label_cells + 30*gauge_cells < width )); then n=10
-  elif (( first_cells + 2 + label_cells + 15*gauge_cells < width )); then n=5; fi
-  if (( n )); then
-    _reserve_render "$n"; PROMPT+="  $_reserve_line"
-  elif (( 4 + label_cells + 15*gauge_cells + ${(m)#_exit_status} < width )); then
-    n=5; (( 4 + label_cells + 30*gauge_cells + ${(m)#_exit_status} < width )) && n=10
-    _reserve_render "$n"; PROMPT+=$'\n'"%B%F{blue}┣━━ %f%b$_reserve_line"
+  local labels='CPU  │ MEM  │ DSK ' major_plain=' ┃ '
+  local -i reserve_cells=$(( ${(m)#labels} + 15*gauge_cells ))
+  if (( first_cells + ${(m)#major_plain} + reserve_cells < width )); then
+    _reserve_render; PROMPT+="${major}${_reserve_line}"
+  elif (( 4 + reserve_cells + ${(m)#_exit_status} < width )); then
+    _reserve_render; PROMPT+=$'\n'"%B%F{blue}┣━━ %f%b$_reserve_line"
   fi
   PROMPT+="%F{red}${_exit_status}%f"$'\n'
   budget=$((width-5)); (( budget > 40 )) && budget=40

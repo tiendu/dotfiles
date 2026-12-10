@@ -165,11 +165,11 @@ git config --global --fixed-value --unset-all include.path '~/.config/git/defaul
   resize; Bash and PowerShell re-evaluate width on the next prompt (PowerShell
   also on Vi-mode repaint). Zsh and PowerShell use terminal cell widths where
   available; Bash estimates Unicode widths conservatively using UTF-8 bytes.
-- Reserve gauges in the system group show `ϟ` CPU, `▦` MEM and `▰` DSK
-  headroom: `▓` is remaining reserve, `░` is consumed capacity, and `?` means
-  unavailable.
-  Green/amber/red indicate high/medium/low reserve. Ten cells fit wide panes,
-  five fit tighter panes; gauges move to their own row or disappear if needed.
+- The resource group shows `CPU`, `MEM` and `DSK` with fixed five-cell gauges.
+  `▓` is remaining reserve, `░` is consumed capacity, and a centered `?`
+  means unavailable. Four or five filled cells are green, two or three amber,
+  and one red (zero is empty). A bold `┃` separates resources from the host.
+  The entire gauge group moves to its own row or disappears if needed.
   CPU and memory samples refresh after five seconds (15 on Windows), only
   on a new prompt. Linux uses CPU idle tick deltas and MemAvailable (or a
   cache-aware fallback); macOS estimates CPU from per-process usage and memory
