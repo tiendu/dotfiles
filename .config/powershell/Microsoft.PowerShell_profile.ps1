@@ -221,7 +221,7 @@ $global:PromptState = @{
     LastJ = $null
     DirectoryPath = $null
     DirectoryTime = 0L
-    DirectoryInfo = '≡ ? │ □ ? │ ?'
+    DirectoryInfo = 'FILE ? │ DIR ? │ ?'
     ReserveTime = -15000L
     ReserveCpuTicks = $null
     ReserveDiskTime = -30000L
@@ -257,7 +257,7 @@ function Get-PromptDirectoryInfo {
             } catch { $valid = $false; $complete = $false }
         }
     } catch {
-        if ($seen -eq 0) { return '≡ ? │ □ ? │ ?' }
+        if ($seen -eq 0) { return 'FILE ? │ DIR ? │ ?' }
         $complete = $false
     } finally {
         if ($null -ne $entries) { $entries.Dispose() }
@@ -275,8 +275,12 @@ function Get-PromptDirectoryInfo {
             $size = $value.ToString('0.0', [Globalization.CultureInfo]::InvariantCulture) + " $label"
         }
     }
-    $suffix = if ($complete) { '' } else { ' …' }
-    "≡ $files │ □ $dirs │ $size$suffix"
+    $suffix = if ($complete) { '' } else { '+' }
+    # Partial counts and measured bytes are lower bounds, not estimates.
+    if (-not $complete -and $size -ne '?') {
+        $size = $size.Replace(' ', '+ ')
+    }
+    "FILE ${files}${suffix} │ DIR ${dirs}${suffix} │ $size"
 }
 
 function Get-TextCells {
@@ -473,7 +477,7 @@ function global:prompt {
                 }
             } else {
                 $state.DirectoryPath = $null
-                $state.DirectoryInfo = '≡ ? │ □ ? │ ?'
+                $state.DirectoryInfo = 'FILE ? │ DIR ? │ ?'
             }
         }
 

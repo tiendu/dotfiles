@@ -220,15 +220,15 @@ ports() {
 # Directory statistics: immediate entries only; reuse the current result for 30s.
 _dir_path=''
 _dir_time=0
-_dir_info='≡ ? │ □ ? │ ?'
+_dir_info='FILE ? │ DIR ? │ ?'
 
 _directory_info() {
   [[ $_dir_path == "$PWD" ]] && (( SECONDS - _dir_time >= 0 && SECONDS - _dir_time < 30 )) && return 0
-  local entry sizes n bytes=0 files=0 dirs=0 seen=0 complete=0 size='?' suffix=' …'
+  local entry sizes n bytes=0 files=0 dirs=0 seen=0 complete=0 size='?' suffix='+'
   local unit=1 label=B
   local -a paths=()
   _dir_path=$PWD
-  _dir_info='≡ ? │ □ ? │ ?'
+  _dir_info='FILE ? │ DIR ? │ ?'
   if [[ -r . && -x . ]]; then
     # NUL-separated entries, no recursion. A final empty record marks success.
     while IFS= read -r -d '' entry; do
@@ -269,7 +269,11 @@ _directory_info() {
         fi
       fi
     fi
-    _dir_info="≡ $files │ □ $dirs │ $size$suffix"
+    # Partial counts and measured bytes are lower bounds, not estimates.
+    if [[ -n $suffix && $size != '?' ]]; then
+      size="${size% *}+ ${size##* }"
+    fi
+    _dir_info="FILE $files$suffix │ DIR $dirs$suffix │ $size"
   fi
   _dir_time=$SECONDS
 }

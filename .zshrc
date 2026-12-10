@@ -333,7 +333,7 @@ bindkey -M viins '^I' _first_tab
 
 ##### Prompt: bounded directory statistics, no Git lookup.
 typeset -gi LAST_STATUS=0 _dir_time=0
-typeset -g VIM_MODE=INS _exit_status='' _dir_path='' _dir_info='≡ ? │ □ ? │ ?'
+typeset -g VIM_MODE=INS _exit_status='' _dir_path='' _dir_info='FILE ? │ DIR ? │ ?'
 zmodload -F zsh/stat b:zstat 2>/dev/null || :
 
 _directory_info() {
@@ -344,13 +344,13 @@ _directory_info() {
   local entry size='?' suffix='' label=B
   local -i files=0 dirs=0 bytes=0 unit=1 valid=1 seen=0
   _dir_path=$PWD
-  _dir_info='≡ ? │ □ ? │ ?'
+  _dir_info='FILE ? │ DIR ? │ ?'
   if [[ -r . && -x . ]]; then
     # Y513 short-circuits glob traversal, including hidden entries; the extra
     # entry distinguishes complete results from a truncated sample.
     entries=(./*(NDY513))
     if (( ${#entries} > 512 )); then
-      suffix=' …'
+      suffix='+'
     fi
     for entry in "${entries[@]}"; do
       (( seen >= 512 )) && break
@@ -374,7 +374,11 @@ _directory_info() {
       if (( unit == 1 )); then size="$bytes B"
       else printf -v size '%d.%d %s' "$((bytes / unit))" "$(((bytes % unit) * 10 / unit))" "$label"; fi
     fi
-    _dir_info="≡ $files │ □ $dirs │ $size$suffix"
+    # Partial counts and measured bytes are lower bounds, not estimates.
+    if [[ -n $suffix && $size != '?' ]]; then
+      size="${size% *}+ ${size##* }"
+    fi
+    _dir_info="FILE $files$suffix │ DIR $dirs$suffix │ $size"
   fi
   _dir_time=$SECONDS
 }
