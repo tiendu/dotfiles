@@ -256,7 +256,7 @@ setopt HIST_IGNORE_ALL_DUPS HIST_FIND_NO_DUPS HIST_SAVE_NO_DUPS
 setopt HIST_IGNORE_SPACE HIST_REDUCE_BLANKS HIST_NO_STORE
 setopt HIST_VERIFY
 
-# Search unique history entries, newest first, retaining native event IDs.
+# Show up to 15 recent unique matches, oldest first, retaining native event IDs.
 h() {
   emulate -L zsh
   if (( $# > 1 )); then
@@ -266,6 +266,8 @@ h() {
   zmodload zsh/parameter || return
   local event entry pattern=${1-}
   local -A seen
+  local -a results
+  local -i i
   for event in ${(Onk)history}; do
     entry=${history[$event]}
     [[ -n $entry ]] || continue
@@ -273,7 +275,11 @@ h() {
     [[ -z ${seen[$entry]-} ]] || continue
     seen[$entry]=1
     [[ ${(L)entry} == *"${(L)pattern}"* ]] || continue
-    printf '%s\t%s\n' "$event" "$entry"
+    results+=("$event"$'\t'"$entry")
+    (( ${#results} >= 15 )) && break
+  done
+  for (( i = ${#results}; i >= 1; i-- )); do
+    printf '%s\n' "${results[i]}"
   done
 }
 

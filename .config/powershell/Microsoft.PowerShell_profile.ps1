@@ -15,17 +15,22 @@ function config {
     & git --git-dir="$HOME/.dotfiles" --work-tree="$HOME" @args
 }
 
-# Search unique session history entries, newest first, retaining native IDs.
+# Show up to 15 recent unique session matches, oldest first, retaining native IDs.
 function Find-DotfileHistory {
     param([string]$Pattern = '')
     if ($args.Count) { throw 'usage: h [pattern]' }
     $seen = [Collections.Generic.HashSet[string]]::new([StringComparer]::Ordinal)
+    $results = [Collections.Generic.List[string]]::new()
     foreach ($entry in (Get-History | Sort-Object Id -Descending)) {
         $text = $entry.CommandLine
         if ($text -match '^\s*h(\s|$)') { continue }
         if ($seen.Add($text) -and $text.IndexOf($Pattern, [StringComparison]::OrdinalIgnoreCase) -ge 0) {
-            '{0}{1}{2}' -f $entry.Id, [char]9, $text
+            $results.Add(('{0}{1}{2}' -f $entry.Id, [char]9, $text))
+            if ($results.Count -ge 15) { break }
         }
+    }
+    for ($i = $results.Count - 1; $i -ge 0; $i--) {
+        $results[$i]
     }
 }
 Set-Alias -Name h -Value Find-DotfileHistory -Scope Global -Force

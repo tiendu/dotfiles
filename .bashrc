@@ -19,7 +19,7 @@ HISTFILESIZE=20000
 HISTCONTROL=ignoreboth:erasedups
 shopt -s histappend checkwinsize promptvars
 
-# Search unique history entries, newest first, retaining native event IDs.
+# Show up to 15 recent unique matches, oldest first, retaining native event IDs.
 unalias h 2>/dev/null || :
 h() {
   if (( $# > 1 )); then
@@ -46,8 +46,13 @@ h() {
           if (cmd ~ /^[[:space:]]*h([[:space:]]|$)/) continue
           if (!("x" cmd in seen) && index(tolower(cmd), pattern)) {
             seen["x" cmd] = 1
-            printf "%s\t%s\n", ids[i], cmd
+            matches[++count] = i
+            if (count == 15) break
           }
+        }
+        for (j = count; j >= 1; j--) {
+          i = matches[j]
+          printf "%s\t%s\n", ids[i], commands[i]
         }
       }'
 }
