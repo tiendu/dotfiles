@@ -577,9 +577,9 @@ _update_prompt() {
   PROMPT="%B%F{blue}┏━━┫ %f%b${mode_label}%B%F{blue} ┣━━%f%b"
   first_cells=$((15 + meta_cells + ${(m)#_exit_status}))
   if (( first_cells < width )); then
-    PROMPT+=" $meta%F{red}${_exit_status}%f"
+    PROMPT+=" $meta"
   else
-    PROMPT+=$'\n'"%B%F{blue}┣━━ %f%b$meta%F{red}${_exit_status}%f"
+    PROMPT+=$'\n'"%B%F{blue}┣━━ %f%b$meta"
     first_cells=$width  # keep gauges on their own row when metadata wrapped
   fi
   # Shade glyphs are normally one cell; honor the active locale's cell width.
@@ -592,11 +592,11 @@ _update_prompt() {
   elif (( first_cells + 2 + label_cells + 15*gauge_cells < width )); then n=5; fi
   if (( n )); then
     _reserve_render "$n"; PROMPT+="  $_reserve_line"
-  elif (( 4 + label_cells + 15*gauge_cells < width )); then
-    n=5; (( 4 + label_cells + 30*gauge_cells < width )) && n=10
+  elif (( 4 + label_cells + 15*gauge_cells + ${(m)#_exit_status} < width )); then
+    n=5; (( 4 + label_cells + 30*gauge_cells + ${(m)#_exit_status} < width )) && n=10
     _reserve_render "$n"; PROMPT+=$'\n'"%B%F{blue}┣━━ %f%b$_reserve_line"
   fi
-  PROMPT+=$'\n'
+  PROMPT+="%F{red}${_exit_status}%f"$'\n'
   budget=$((width-5)); (( budget > 40 )) && budget=40
   _fit_text "$value" "$budget" path
   path_cells=${(m)#REPLY}; display=${REPLY//\%/%%}

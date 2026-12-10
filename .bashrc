@@ -464,7 +464,7 @@ _render_prompt() {
   # Keep the clock and failure visible even when the hostname does not fit.
   _fit_text "$host" "$((width-20-fail_cells))"; _prompt_host=$_fitted
   PS1='\[\e[1;34m\]┏━━ \[\e[0m\]'
-  PS1+='${_prompt_time}\[\e[31m\]${_exit_status}\[\e[0m\]'
+  PS1+='${_prompt_time}'
   first_cells=$((16+fail_cells))
   if [[ -n $_prompt_host ]]; then
     PS1+=' \[\e[1;34m\]┃\[\e[0m\] ${_prompt_host}'
@@ -476,12 +476,12 @@ _render_prompt() {
   elif (( first_cells + 2 + 27 < width )); then n=5; fi
   if (( n )); then
     _reserve_render "$n"; PS1+="  $_reserve_line"
-  elif (( 4 + 27 < width )); then
-    n=5; (( 4 + 42 < width )) && n=10
+  elif (( 4 + 27 + fail_cells < width )); then
+    n=5; (( 4 + 42 + fail_cells < width )) && n=10
     _reserve_render "$n"
     PS1+='\n\[\e[1;34m\]┣━━ \[\e[0m\]'; PS1+="$_reserve_line"
   fi
-  PS1+='\n'
+  PS1+='\[\e[31m\]${_exit_status}\[\e[0m\]\n'
   budget=$((width-5)); (( budget > 40 )) && budget=40
   _fit_text "$value" "$budget" path; _prompt_path=$_fitted
   _cells "$_prompt_path"; path_cells=$REPLY

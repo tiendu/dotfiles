@@ -518,10 +518,10 @@ function global:prompt {
             $firstCells = 15 + (Get-TextCells $meta) + $fail.Length
             $meta = $meta.Replace(' ┃ ', " $major ")
             if ($firstCells -lt $width) {
-                $first += " $meta$red$fail$reset"
+                $first += " $meta"
                 $rows = 1
             } else {
-                $first += "`n${rail}┣━━ $reset$meta$red$fail$reset"
+                $first += "`n${rail}┣━━ $reset$meta"
                 $rows = 2
                 $firstCells = $width
             }
@@ -532,12 +532,12 @@ function global:prompt {
             elseif ($firstCells + 2 + $labelCells + 15 * $gaugeCells -lt $width) { $n = 5 }
             if ($n) {
                 $first += "  $(Get-PromptReserveLine $state $n)"
-            } elseif (4 + $labelCells + 15 * $gaugeCells -lt $width) {
-                $n = if (4 + $labelCells + 30 * $gaugeCells -lt $width) { 10 } else { 5 }
+            } elseif (4 + $labelCells + 15 * $gaugeCells + $fail.Length -lt $width) {
+                $n = if (4 + $labelCells + 30 * $gaugeCells + $fail.Length -lt $width) { 10 } else { 5 }
                 $first += "`n${rail}┣━━ $reset$(Get-PromptReserveLine $state $n)"
                 $rows++
             }
-            $first += "`n"
+            $first += "$red$fail$reset`n"
             $p = Get-FitText $p ([math]::Min(40, $width - 5)) -Tail
             $first += "${rail}┣━━ $reset$cyan$p$reset"
             if (4 + (Get-TextCells $p) + 3 + (Get-TextCells $state.DirectoryInfo) -lt $width) {

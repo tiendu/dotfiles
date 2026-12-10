@@ -154,6 +154,7 @@ git config --global --fixed-value --unset-all include.path '~/.config/git/defaul
   A slow filesystem can still delay a refresh; no background cache is used.
 - The prompt uses a compact VHS-style heavy rail, geometric Vi-mode markers,
   a chevron and a red cross on failure (with the exit code in Bash/Zsh).
+  Failures appear at the end of the system information, after any gauges.
   Date/time precedes the hostname and resource gauges. Bold blue `┃` separates
   information groups; dim `│` separates metrics within a group. The path and
   its directory statistics use the same hierarchy.
