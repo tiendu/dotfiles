@@ -1,7 +1,7 @@
 # Dotfiles — minimal
 
-Native shells, nano, tmux, Ghostty and everyday command-line tools.
-No modal editing, plugins, syntax parser, automatic monitoring, or prompt framework.
+Native Vi editing in the shells, Vim/Neovim, tmux and everyday command-line tools.
+No custom editing mappings, external plugins, automatic monitoring or prompt framework.
 Optional tools can be used directly; none is required for startup.
 
 ## Install
@@ -25,36 +25,36 @@ Windows: see [PowerShell setup](docs/windows.md).
 
 ## Editor
 
-Use GNU nano 6.4+ for the full tracked `.nanorc`. On macOS, `brew install nano`
-is optional but recommended; Apple's bundled Pico does not support GNU options.
-`e file` uses only the tracked nanorc when GNU nano is present, avoiding inherited
-syntax rules and custom bindings. Otherwise it launches the available `nano`
-without flags. No editor fallback to vi. Older unconfigured remote nano works
-with its own default bindings. `EDITOR` and `VISUAL` are `nano`; direct invocation
-may read system configuration. No automatic syntax include or tab conversion.
+`e file` selects Neovim, then Vim, then the system vi through `EDITOR` and
+`VISUAL`. On Windows, install one of these editors and ensure it is on PATH.
+The shared `~/.vimrc` adds basic display, indentation and search options, with
+no key remapping or external plugins. Neovim's `~/.config/nvim/init.vim` sources
+that file. Traditional vi uses its native defaults; it need not understand Vim
+options. See the Windows guide for the Neovim configuration location there.
 
-| Keys | Action in configured GNU nano |
-| --- | --- |
-| Ctrl+A / Ctrl+E | Start / end of line |
-| Ctrl+B / Ctrl+F | Left / right |
-| Ctrl+P / Ctrl+N | Up / down |
-| Alt+B / Alt+F | Previous / next word |
-| Ctrl+O / Ctrl+X | Write file / exit |
-| Ctrl+K / Ctrl+U | Cut / paste |
-| Ctrl+W | Search |
-| Alt+U / Alt+E | Undo / redo |
-
-These few rebindings are deliberate for arrowless keyboards. They are not a new
-editing mode. Nano 8+ changed some native navigation keys; stock remote versions
-may differ. Help remains visible; Alt+X toggles it. The position log records file
-names and locations locally; use `nano -I` when needed for sensitive editing.
+The portable muscle memory is the native Vi/Vim vocabulary: `Esc`, `i`, `a`,
+`h j k l`, `w b e`, `0 ^ $`, `d c y`, `p`, `u`, `/`, `:w` and `:q`.
+Vim and Neovim support additional features that traditional vi does not.
+On a bare remote host, use `vi file` and `set -o vi` in Bash or `bindkey -v`
+in Zsh. Shell Vi editing supports a subset of the editor commands.
 
 ## Shells and terminal
 
-Bash/Zsh use native Emacs bindings, native completion and history. PowerShell
-uses PSReadLine Emacs mode with predictions disabled. Its built-in token coloring
-is unchanged. The prompt shows host, directory and failure status without polling;
-PowerShell uses `[!]` rather than a possibly stale native exit code.
+Bash/Zsh use native Vi bindings, native completion and history. PowerShell
+uses PSReadLine Vi mode with predictions disabled. Its built-in token coloring
+is unchanged. No custom escape chords or editing mappings.
+
+The two-line prompt shows username, host, directory and a failure indicator
+on a comment line, followed by an empty input line:
+
+```sh
+# user@host ~/dev/project
+git status -sb
+```
+
+Copying these two lines into a shell preserves executable input. The `#` is a
+comment marker, not a root indicator. Bash/Zsh show the failed exit code and
+PowerShell shows `[!]`.
 
 `ff`, `fdir`, `ft`, `bak`, `h`, `config`, `mkcd`, `extract`, `watch`, `ports`,
 `path_entries`, `clipcopy`, `clippaste` and `sysinfo` remain available. `sysinfo`
@@ -65,9 +65,10 @@ The shell no longer adds Miniforge or Homebrew GNU-tool directories automaticall
 configure those separately if your work needs them.
 
 Ghostty keeps its theme, font, padding and left Option as Meta, with a static cursor.
-tmux 3.2+ uses native Emacs copy mode and Ctrl+Z prefix. Prefix twice sends Ctrl+Z.
-Prefix Ctrl+B/F/P/N selects panes without arrow keys; prefix `o` cycles panes.
-Prefix `[` enters copy mode; Ctrl+Space selects; Alt+W copies; prefix `]` pastes.
+tmux 3.2+ uses native Vi copy mode and the default Ctrl+B prefix.
+Prefix `o` cycles panes; prefix `q` then a displayed pane number selects it.
+Prefix `[` enters copy mode; `h j k l` moves; Space selects; Enter copies;
+prefix `]` pastes. Start a fresh tmux server to discard the old key tables.
 Prefix S toggles synchronized panes; a red SYNC warning remains visible.
 
 Older administration notes remain in [workstation notes](docs/workstation.md).

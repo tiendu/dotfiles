@@ -1,11 +1,16 @@
-# PowerShell 7; no frameworks or custom editing modes.
-$env:EDITOR = 'nano'
-$env:VISUAL = 'nano'
+# PowerShell 7; native Vi editing, no frameworks or custom mappings.
+$env:EDITOR = $null
+foreach ($candidate in 'nvim', 'vim', 'vi') {
+    if (Get-Command $candidate -CommandType Application -ErrorAction SilentlyContinue) {
+        $env:EDITOR = $candidate
+        break
+    }
+}
+Remove-Variable candidate -ErrorAction SilentlyContinue
+$env:VISUAL = $env:EDITOR
 function e {
-    $rcfile = Join-Path $HOME '.nanorc'
-    if ((& nano --version 2>$null | Out-String) -match 'GNU nano' -and (Test-Path -LiteralPath $rcfile -PathType Leaf)) {
-        & nano "--rcfile=$rcfile" @args
-    } else { & nano @args }
+    if (-not $env:EDITOR) { throw 'Install Neovim or Vim and reopen PowerShell.' }
+    & $env:EDITOR @args
 }
 
 function config {
@@ -215,13 +220,13 @@ function global:prompt {
     $ok = $?
     $mark = if ($ok) { '' } else { ' [!]' }
     $p = $executionContext.SessionState.Path.CurrentLocation.Path
-    "$([Environment]::MachineName) $p$mark`n> "
+    "# $([Environment]::UserName)@$([Environment]::MachineName) $p$mark`n"
 }
 
 if ($Host.Name -eq 'ConsoleHost' -and -not [Console]::IsInputRedirected -and
     (Get-Module -ListAvailable -Name PSReadLine)) {
     Import-Module PSReadLine
-    Set-PSReadLineOption -EditMode Emacs -ExtraPromptLineCount 1
+    Set-PSReadLineOption -EditMode Vi -ExtraPromptLineCount 1
     if ((Get-Module PSReadLine).Version -ge [version]'2.1.0') {
         Set-PSReadLineOption -PredictionSource None
     }

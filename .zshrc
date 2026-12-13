@@ -1,21 +1,23 @@
 # ~/.zshrc
 [[ -o interactive ]] || return
 typeset -U path
-# Prefer GNU nano from Homebrew if installed; no mandatory dependencies.
+# Prefer Neovim, then Vim, then the system vi. No plugins required.
 for d in "$HOME/.local/bin" /usr/local/bin /opt/homebrew/bin; do
   [[ -d $d && :$PATH: != *":$d:"* ]] && PATH="$d:$PATH"
 done
 export PATH
-export EDITOR=nano VISUAL=nano
-export LESS='-iMQRFX'
-# Apple ships Pico as nano on some macOS versions. Do not pass GNU-only flags to it.
-e() {
-  if [[ $(command nano --version 2>/dev/null) == *'GNU nano'* && -r $HOME/.nanorc ]]; then
-    command nano --rcfile="$HOME/.nanorc" "$@"
-  else
-    command nano "$@"
+EDITOR=vi
+for _editor in nvim vim vi; do
+  if command -v "$_editor" >/dev/null 2>&1; then
+    EDITOR=$_editor
+    break
   fi
-}
+done
+unset _editor
+export EDITOR VISUAL="$EDITOR"
+export LESS='-iMQRFX'
+unalias e 2>/dev/null || :
+e() { command "$EDITOR" "$@"; }
 
 ##### Aliases for interactive shell
 alias rm='rm -i'
@@ -185,7 +187,8 @@ h() {
 
 
 setopt AUTO_CD INTERACTIVE_COMMENTS NO_FLOW_CONTROL
-bindkey -e
+bindkey -v
+KEYTIMEOUT=10
 autoload -Uz compinit
 compinit -i
 zstyle ':completion:*' matcher-list 'm:{a-zA-Z}={A-Za-z}'
@@ -276,4 +279,4 @@ sysinfo() {
 
 # Native prompt expansion, including failure status; no precmd renderer.
 unsetopt PROMPT_SUBST
-PROMPT='%n@%m %~%(?.. [%?])'$'\n''%(!.#.$) '
+PROMPT='# %n@%m %~%(?.. [%?])'$'\n'
