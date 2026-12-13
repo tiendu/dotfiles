@@ -1,0 +1,123 @@
+#!/usr/bin/env bash
+# SSH with a temporary copy of your Bash and Vim configuration.
+set -euo pipefail
+usage() {
+  printf '%s\n' 'usage: sshe [ssh connection options] destination' \
+    'Supported: -i -p -J -F -o -l -b -c -4 -6 -A -a -C -v -q' \
+    'Options must precede the destination; no remote command or forwarding flags.' >&2
+}
+if [[ $# == 1 && ( $1 == -h || $1 == --help ) ]]; then usage; exit 0; fi
+# Leave authentication and connection-option interpretation to OpenSSH.
+# Validate the argument shape so callers cannot replace our private master socket
+# or turn the interactive session into a different SSH operation.
+args=("$@")
+agent=()
+while (( $# > 1 )); do
+  case $1 in
+    -A) agent=(-A); shift ;;
+    -a) agent=(-a); shift ;;
+    -4|-6|-C|-v|-vv|-vvv|-q) shift ;;
+    -i|-p|-J|-F|-l|-b|-c|-o)
+      opt=$1; shift
+      (( $# > 1 )) || { usage; exit 2; }
+      value=$1; shift
+      if [[ $opt == -o ]]; then
+        key=${value%%[=[:space:]]*}
+        case $(printf '%s' "$key" | tr '[:upper:]' '[:lower:]') in
+          control*|remotecommand|sessiontype|requesttty|forkafterauthentication|stdinnull|clearallforwardings|localforward|remoteforward|dynamicforward|permitlocalcommand|localcommand|forwardagent)
+            printf 'sshe: unsupported -o option: %s\n' "$key" >&2; exit 2 ;;
+        esac
+      fi ;;
+    --) shift; break ;;
+    *) usage; exit 2 ;;
+  esac
+done
+[[ $# == 1 && -n $1 && $1 != -* ]] || { usage; exit 2; }
+host=$1
+root=${SSHE_CONFIG_ROOT:-$HOME}
+for tool in ssh scp; do
+  command -v "$tool" >/dev/null || { printf 'sshe: %s required\n' "$tool" >&2; exit 127; }
+done
+for file in .bashrc .vimrc; do
+  [[ -f $root/$file && -r $root/$file ]] || { printf 'sshe: missing %s/%s\n' "$root" "$file" >&2; exit 1; }
+done
+umask 077
+work=$(mktemp -d /tmp/sshe-local.XXXXXXXX)
+socket=$work/ctl
+remote=''
+# Explicit socket and a failing proxy: never reconnect outside the master.
+# The dummy destination is not resolved when multiplexing succeeds.
+mux=(-F /dev/null -o ControlMaster=no -o ControlPath="$socket" -o ProxyCommand=false -o BatchMode=yes -o ConnectTimeout=5)
+peer=sshe.invalid
+cleanup() {
+  local rc=$?
+  trap - EXIT
+  if [[ -n $remote ]]; then
+    if ! ssh "${mux[@]}" -T "$peer" "rm -rf -- '$remote'" >/dev/null 2>&1; then
+      printf 'sshe: cleanup not confirmed on %s: %s\n' "$host" "$remote" >&2
+    fi
+  fi
+  ssh "${mux[@]}" -O exit "$peer" >/dev/null 2>&1 || :
+  rm -rf -- "$work"
+  exit "$rc"
+}
+trap cleanup EXIT
+trap 'exit 130' INT
+trap 'exit 143' TERM
+
+# Only these two trusted configuration files are shipped, with session overrides.
+cp "$root/.bashrc" "$work/.bashrc"
+# The shared Vim config creates ~/.vim/undo; keep that in the session instead.
+sed 's|~/.vim/undo|$SSHE_DIR/undo|g' "$root/.vimrc" > "$work/.vimrc"
+cat >> "$work/.vimrc" <<'VIM'
+
+" sshe: editor state belongs to this temporary session.
+if has('persistent_undo')
+  let &undodir = $SSHE_DIR . '/undo//'
+endif
+let &directory = $SSHE_DIR . '/undo//'
+let &backupdir = $SSHE_DIR . '/undo//'
+VIM
+cat >> "$work/.bashrc" <<'BASH'
+
+# sshe: preserve HOME but use temporary history and editor configuration.
+export HISTFILE="$SSHE_DIR/history"
+# Use wrappers so e, vim, nvim and programs invoking EDITOR all agree.
+for _sshe_editor in nvim vim vim.tiny vi; do
+  _sshe_bin=$(type -P "$_sshe_editor") || continue
+  # Traditional vi is not necessarily Vim; leave it untouched.
+  if [[ $_sshe_editor == vi ]] && ! "$_sshe_bin" --version </dev/null 2>/dev/null | grep '^VIM - Vi IMproved' >/dev/null; then
+    continue
+  fi
+  printf '#!/usr/bin/env bash\nexec %q -u "$SSHE_DIR/.vimrc" -i NONE "$@"\n' "$_sshe_bin" > "$SSHE_DIR/bin/$_sshe_editor"
+  chmod 700 "$SSHE_DIR/bin/$_sshe_editor"
+done
+export PATH="$SSHE_DIR/bin:$PATH"
+# Prefer full Vim/Neovim, but Ubuntu minimal may only provide vim.tiny/vi.
+for _sshe_editor in nvim vim vim.tiny vi; do
+  if command -v "$_sshe_editor" >/dev/null 2>&1; then
+    export EDITOR="$_sshe_editor" VISUAL="$_sshe_editor"
+    break
+  fi
+done
+unset _sshe_editor _sshe_bin
+BASH
+
+# A single authenticated master handles setup, SCP, session and cleanup.
+ssh -M -N -f -T -S "$socket" -o ControlPersist=no -o RemoteCommand=none -o ClearAllForwardings=yes "${args[@]}"
+created=$(ssh "${mux[@]}" -T "$peer" 'umask 077; command -v bash >/dev/null && mktemp -d /tmp/sshe.XXXXXXXXXX')
+if [[ ! $created =~ ^/tmp/sshe\.[a-zA-Z0-9]{10}$ ]]; then
+  printf 'sshe: unexpected remote temporary path or Bash unavailable\n' >&2
+  exit 1
+fi
+remote=$created
+scp "${mux[@]}" "$work/.bashrc" "$work/.vimrc" "$peer:$remote/"
+ssh "${mux[@]}" ${agent[@]+"${agent[@]}"} -t "$peer" "
+  export SSHE_DIR='$remote' HISTFILE='$remote/history' INPUTRC=/dev/null _ZO_DATA_DIR='$remote/zoxide'
+  (umask 077; mkdir -p '$remote/bin' '$remote/undo' '$remote/zoxide') || exit 1
+  if command -v infocmp >/dev/null 2>&1 && ! infocmp \"\${TERM:-dumb}\" >/dev/null 2>&1; then
+    for term in screen-256color xterm-256color xterm dumb; do
+      if infocmp \"\$term\" >/dev/null 2>&1; then export TERM=\"\$term\"; break; fi
+    done
+  fi
+  exec bash --noprofile --rcfile '$remote/.bashrc' -i"
