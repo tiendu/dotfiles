@@ -1,7 +1,7 @@
 # PowerShell 7 on Windows
 
-Set up the same PowerShell profile used on Linux and macOS: Vi editing, history
-suggestions, native completion, a directory-aware prompt and everyday helpers.
+Set up the same PowerShell profile used on Linux and macOS: native Vi editing,
+native completion, optional history predictions, a two-line prompt and everyday helpers.
 No WSL, Oh My Posh, plugin manager or GNU utilities are required.
 
 ## 1. Install PowerShell and Git
@@ -82,8 +82,24 @@ that you still need after confirming the new profile works.
 ```
 
 The loader keeps the real profile under Git management. It does not load the
-Unix Bash, Zsh or editor configurations into Windows applications. For example,
-Neovim normally looks for its Windows configuration under `$env:LOCALAPPDATA\nvim`.
+Unix Bash or Zsh configurations into Windows applications. Install Neovim or
+Vim separately; `e` selects the first available editor (`nvim`, `vim`, `vi`).
+
+Vim can read the tracked `$HOME/.vimrc` (an existing `_vimrc` may take priority).
+Neovim uses `$env:LOCALAPPDATA/nvim/init.lua` by default on Windows. If neither
+`init.vim` nor `init.lua` already exists there, create the small loader:
+
+```powershell
+$dir = Join-Path $env:LOCALAPPDATA 'nvim'
+if (-not (Test-Path (Join-Path $dir 'init.vim')) -and
+    -not (Test-Path (Join-Path $dir 'init.lua'))) {
+    New-Item -ItemType Directory -Force -Path $dir | Out-Null
+    Copy-Item -LiteralPath "$HOME/.config/nvim/init.lua" -Destination $dir
+}
+```
+
+If you have an existing configuration or set `XDG_CONFIG_HOME`, inspect the
+actual config path (`:echo stdpath('config')`) and merge the loader manually.
 
 `$PROFILE` is the current user's profile for the current host. If using a
 separate host such as the VS Code PowerShell extension, check its `$PROFILE`
@@ -118,11 +134,16 @@ config status
 ## 5. Optional tools
 
 Install only the tools you actually use. The profile works without them.
+`ll`/`la` use eza when present; `ls` remains native. zoxide is initialized
+when installed; fzf is available as a standalone CLI. `DOTFILES_PLAIN=1`
+skips optional shell integrations; set `$env:DOTFILES_PLAIN = '1'` before
+starting a fresh `pwsh`.
 
 | Tool | WinGet package ID |
 | --- | --- |
-| Windows Terminal | `Microsoft.WindowsTerminal` |
 | Neovim | `Neovim.Neovim` |
+| Vim | `vim.vim` |
+| Windows Terminal | `Microsoft.WindowsTerminal` |
 | fd | `sharkdp.fd` |
 | ripgrep | `BurntSushi.ripgrep.MSVC` |
 | fzf | `junegunn.fzf` |
@@ -135,7 +156,6 @@ For example:
 
 ```powershell
 winget install --id sharkdp.fd -e
-winget install --id Neovim.Neovim -e
 ```
 
 Reopen PowerShell after installation. Use `winget search` if a package is not
@@ -147,21 +167,21 @@ there is no need to install GNU find for the native PowerShell file helpers.
 
 | Shortcut | Action |
 | --- | --- |
-| `jk` | Leave Vi insert mode |
-| Ctrl+R | Search history |
-| Ctrl+A / Ctrl+E | Beginning / end of line |
-| Ctrl+B / Ctrl+F | Move backward / forward (or accept history prediction) |
-| Ctrl+P / Ctrl+N | Navigate history |
-| Tab / Shift+Tab | Menu completion / previous candidate |
-| Alt+E | Edit command using an external editor, if supported |
+| Esc | Enter Vi command mode |
+| i / a | Insert / append |
+| h / l | Move left / right in command mode |
+| w / b | Move by word in command mode |
+| 0 / $ | Beginning / end of line in command mode |
+| k / j | Navigate history in command mode |
+| Tab / Shift+Tab | Native completion (behavior depends on PSReadLine) |
 
 Use `Get-PSReadLineKeyHandler -Bound` to inspect the actual bindings.
 
 Search current-session history with `h`, or filter by a literal,
 case-insensitive substring using `h docker` or `h 'git commit'`. Results
-contain unique commands, newest first, with their original IDs. Use `r 123`
-(`Invoke-History 123`) to rerun an entry. Use Ctrl+R for persistent PSReadLine
-history from earlier sessions. `h` lookups are omitted from the view;
+contain unique commands, oldest first, with their original IDs. Use `r 123`
+(`Invoke-History 123`) to rerun an entry. PSReadLine also keeps persistent
+history across sessions. `h` lookups are omitted from the view;
 `Get-History` still provides native history.
 
 ```powershell
@@ -187,9 +207,9 @@ basic binary-file filter. Use `Format-Table` by name: the profile repurposes
 its built-in `ft` alias. `bak` copies one existing file to a timestamped
 backup beside it. None of these helpers changes the current location.
 
-The [native Git shortcuts](../README.md#git-shortcuts) also work in PowerShell.
-Follow the opt-in Git configuration steps there; no PowerShell aliases or
-profile changes are necessary.
+The profile provides `g`, `gs`, `gl` and `gb`, matching Bash and Zsh.
+Use native Git subcommands (e.g. `g add`, `g commit`, `g push`) for other tasks.
+See [Git shortcuts](../README.md#git-shortcuts) for migration and optional defaults.
 
 ## 7. Update and recover
 
