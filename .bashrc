@@ -152,7 +152,7 @@ _find_paths() (
   local kind=$1 pattern root finder=''
   shift
   if (( $# > 2 )); then
-    printf 'usage: %s [pattern] [root]\n' "$([[ $kind == f ]] && printf ff || printf fdir)" >&2
+    printf 'usage: %s [pattern] [root]\n' "$([[ $kind == f ]] && printf ffile || printf fdir)" >&2
     return 2
   fi
   pattern=${1:-}
@@ -168,13 +168,13 @@ _find_paths() (
     command find "$root" -mindepth 1 -name .git -prune -o -type "$kind" -iname "*$pattern*" -print
   fi
 )
-ff() { _find_paths f "$@"; }
+ffile() { _find_paths f "$@"; }
 fdir() { _find_paths d "$@"; }
 
 # Search literal text; prefer ripgrep, otherwise use native grep.
-ft() {
+ftext() {
   if (( $# < 1 || $# > 2 )) || [[ -z $1 || $1 == *$'\n'* ]]; then
-    printf 'usage: ft pattern [root] (nonempty, single-line pattern)\n' >&2
+    printf 'usage: ftext pattern [root] (nonempty, single-line pattern)\n' >&2
     return 2
   fi
   local pattern=$1 root=${2:-.}
@@ -249,7 +249,7 @@ shopt -u promptvars
 _prompt() {
   local rc=$? exit_info=''
   history -a; history -n
-  if [[ ${TERM:-dumb} == dumb || -n ${NO_COLOR:-} ]]; then
+  if [[ ${DOTFILES_PLAIN:-0} == 1 || ${TERM:-dumb} == dumb || -n ${NO_COLOR:-} ]]; then
     (( rc )) && exit_info=" [$rc]"
     PS1="# \A | \u@\h | \w$exit_info\n"
   else

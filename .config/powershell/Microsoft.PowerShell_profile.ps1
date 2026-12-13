@@ -154,9 +154,9 @@ function Find-DotfilePaths {
     }
 }
 
-function ff {
+function ffile {
     param([string]$Pattern = '', [string]$Root = '.')
-    if ($args.Count) { throw 'usage: ff [pattern] [root]' }
+    if ($args.Count) { throw 'usage: ffile [pattern] [root]' }
     Find-DotfilePaths f $Pattern $Root
 }
 
@@ -166,11 +166,10 @@ function fdir {
     Find-DotfilePaths d $Pattern $Root
 }
 
-# ft is the short text-search command; Format-Table remains available by name.
-function Find-DotfileText {
+function ftext {
     param([string]$Pattern, [string]$Root = '.')
     if (-not $Pattern -or $Pattern.Contains("`n") -or $args.Count) {
-        throw 'usage: ft pattern [root] (nonempty, single-line pattern)'
+        throw 'usage: ftext pattern [root] (nonempty, single-line pattern)'
     }
     $rootItem = Get-Item -LiteralPath $Root -Force -ErrorAction Stop
     if (-not ($rootItem -is [IO.FileSystemInfo])) { throw 'Expected a filesystem path' }
@@ -201,7 +200,6 @@ function Find-DotfileText {
         } catch { Write-Error -ErrorRecord $_ -ErrorAction Continue }
     }
 }
-Set-Alias -Name ft -Value Find-DotfileText -Scope Global -Force
 
 function bak {
     param([string]$Path)
@@ -240,7 +238,7 @@ function global:prompt {
     $mark = if ($ok) { '' } else { ' [!]' }
     $p = $executionContext.SessionState.Path.CurrentLocation.Path -replace '[\x00-\x1f\x7f]', '?'
     $meta = "$(Get-Date -Format HH:mm) | $([Environment]::UserName)@$([Environment]::MachineName) | "
-    if ($env:NO_COLOR -or $env:TERM -eq 'dumb' -or $Host.Name -ne 'ConsoleHost' -or [Console]::IsOutputRedirected) {
+    if ($env:DOTFILES_PLAIN -eq '1' -or $env:NO_COLOR -or $env:TERM -eq 'dumb' -or $Host.Name -ne 'ConsoleHost' -or [Console]::IsOutputRedirected) {
         "# $meta$p$mark`n"
     } else {
         "# $meta$($PSStyle.Foreground.Cyan)$p$($PSStyle.Reset)$($PSStyle.Foreground.Red)$mark$($PSStyle.Reset)`n"

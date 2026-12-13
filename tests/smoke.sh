@@ -28,7 +28,8 @@ export HOME="$work/home" ZDOTDIR="$work/home"
 export XDG_CONFIG_HOME="$HOME/.config" XDG_DATA_HOME="$HOME/.local/share"
 export XDG_STATE_HOME="$HOME/.local/state" XDG_CACHE_HOME="$HOME/.cache"
 export GIT_CONFIG_NOSYSTEM=1 GIT_CONFIG_GLOBAL=/dev/null
-export TERM=xterm-256color NO_COLOR=1 DOTFILES_PLAIN=1
+export TERM=xterm-256color DOTFILES_PLAIN=1
+unset NO_COLOR
 unset TMUX TMUX_PANE ENV BASH_ENV INPUTRC CDPATH GIT_DIR GIT_WORK_TREE GIT_INDEX_FILE HISTFILE VIMINIT EXINIT MYVIMRC GIT_CONFIG_COUNT GIT_CONFIG_PARAMETERS
 # Bash startup should not inherit any personal Readline settings.
 export INPUTRC=/dev/null
@@ -44,10 +45,10 @@ export SMOKE_WORK="$work"
 # The same tests run in Bash and Zsh after the actual rc file has been loaded.
 cat > "$work/check-shell" <<'CHECK'
 set -e
-for name in g gs gb gl e ff fdir ft bak h watch ports sysinfo config clipcopy clippaste; do
+for name in g gs gb gl e ffile fdir ftext bak h watch ports sysinfo config clipcopy clippaste; do
     type "$name" >/dev/null
 done
-for name in ga gc gp gf gd gds gxi; do
+for name in ga gc gp gf gd gds gxi ff ft; do
     if type "$name" >/dev/null 2>&1; then
         # An unrelated executable with the same name is not a shell alias.
         if alias "$name" >/dev/null 2>&1 || typeset -f "$name" >/dev/null 2>&1; then
@@ -67,9 +68,9 @@ g --version >/dev/null
 [ "$(gb)" = "$(git branch --show-current)" ]
 gs | grep -q '^## '
 gl | grep -q 'initial'
-ff example | grep -q 'example.txt'
+ffile example | grep -q 'example.txt'
 fdir sample | grep -q 'sample'
-ft needle sample | grep -q 'needle'
+ftext needle sample | grep -q 'needle'
 bak sample/example.txt | grep -q '\.bak$'
 rm -f sample/*.bak
 CHECK
@@ -79,6 +80,7 @@ if command -v bash >/dev/null 2>&1; then
         set -o | grep -Eq "^vi[[:space:]]+on$" || exit 1
         false; _prompt; rc=$?
         [[ $rc == 1 && $PS1 == "# "*"[1]"*"\n" ]] || exit 1
+        [[ $PS1 != *"\e["* ]] || exit 1
         . "$SMOKE_WORK/check-shell"
     '
 else skip Bash; fi
@@ -89,6 +91,7 @@ if command -v zsh >/dev/null 2>&1; then
         bindkey -lL main | grep -q viins || exit 1
         false; print -P -- "$PROMPT" > "$SMOKE_WORK/prompt"
         grep -Eq "^# .*\[1\]$" "$SMOKE_WORK/prompt" || exit 1
+        [[ $PROMPT != *%F* ]] || exit 1
         source "$SMOKE_WORK/check-shell"
     ' smoke "$root/.zshrc"
 else skip Zsh; fi

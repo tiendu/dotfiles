@@ -127,7 +127,7 @@ Close PowerShell and open `pwsh` normally (without `-NoProfile`). Confirm that
 the custom prompt appears and the helpers are available:
 
 ```powershell
-Get-Command config, mkcd, ff, fdir, ft, bak, ports, path_entries
+Get-Command config, mkcd, ffile, fdir, ftext, bak, ports, path_entries
 config status
 ```
 
@@ -185,7 +185,7 @@ history across sessions. `h` lookups are omitted from the view;
 `Get-History` still provides native history.
 
 ```powershell
-ff
+ffile
 ports
 path_entries
 config status
@@ -194,17 +194,17 @@ config status
 The file helpers work without installing additional tools:
 
 ```powershell
-ff readme
+ffile readme
 fdir config
-ft 'connection refused' $HOME
+ftext 'connection refused' $HOME
 bak settings.json
 ```
 
-`ff` and `fdir` list matching paths; `ft` searches file contents using a
+`ffile` and `fdir` list matching paths; `ftext` searches file contents using a
 case-insensitive literal pattern and prints paths, line numbers and matching
 lines. It prefers ripgrep, falling back to native `Select-String` with a
-basic binary-file filter. Use `Format-Table` by name: the profile repurposes
-its built-in `ft` alias. `bak` copies one existing file to a timestamped
+basic binary-file filter. The native `ft` (Format-Table) alias is left intact.
+`bak` copies one existing file to a timestamped
 backup beside it. None of these helpers changes the current location.
 
 The profile provides `g`, `gs`, `gl` and `gb`, matching Bash and Zsh.

@@ -34,31 +34,26 @@ alias gb='git branch --show-current'
 ##### Cross-platform clipboard
 typeset -ga _clip_copy_cmd=()
 typeset -ga _clip_paste_cmd=()
-typeset -g _clip_backend=""
 
 if [[ $OSTYPE == darwin* ]] \
   && (( $+commands[pbcopy] && $+commands[pbpaste] ))
 then
   _clip_copy_cmd=(pbcopy)
   _clip_paste_cmd=(pbpaste)
-  _clip_backend="macOS"
 
 elif [[ -n ${WAYLAND_DISPLAY:-} ]] \
   && (( $+commands[wl-copy] && $+commands[wl-paste] ))
 then
   _clip_copy_cmd=(wl-copy)
   _clip_paste_cmd=(wl-paste)
-  _clip_backend="Wayland"
 
 elif [[ -n ${DISPLAY:-} ]] && (( $+commands[xclip] )); then
   _clip_copy_cmd=(xclip -selection clipboard)
   _clip_paste_cmd=(xclip -selection clipboard -o)
-  _clip_backend="X11/xclip"
 
 elif [[ -n ${DISPLAY:-} ]] && (( $+commands[xsel] )); then
   _clip_copy_cmd=(xsel --clipboard --input)
   _clip_paste_cmd=(xsel --clipboard --output)
-  _clip_backend="X11/xsel"
 fi
 
 _clip_available() {
@@ -271,7 +266,7 @@ sysinfo() {
 
 # Native prompt expansion. No polling, width calculations or prompt repaint.
 unsetopt PROMPT_SUBST
-if [[ ${TERM:-dumb} == dumb || -n ${NO_COLOR:-} ]]; then
+if [[ ${DOTFILES_PLAIN:-0} == 1 || ${TERM:-dumb} == dumb || -n ${NO_COLOR:-} ]]; then
   PROMPT='# %D{%H:%M} | %n@%m | %~%(?.. [%?])'$'\n'
 else
   PROMPT='# %F{8}%D{%H:%M} | %f%n@%m %F{8}| %F{cyan}%~%f%(?.. %F{red}[%?]%f)'$'\n'

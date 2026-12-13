@@ -51,7 +51,8 @@ sampling, directory enumeration, custom width calculations or background jobs
 in the prompt. Run `sysinfo` for native system information on demand.
 
 Set `DOTFILES_PLAIN=1` before launching a fresh Bash, Zsh or PowerShell to skip
-optional shell integrations (including mode cursor changes and predictions).
+optional shell integrations (including mode cursor changes, prompt colors and
+predictions).
 File/text helpers still choose available backends. For stock application behavior:
 
 ```sh
@@ -155,22 +156,22 @@ behavior still needs a manual check on each platform.
   for persistent PSReadLine history. The helper does not rewrite history;
   `h` lookups themselves are omitted from the view. Native
   `history`/`Get-History` remain available; IDs can change or expire.
-- `ff [pattern] [root]` and `fdir [pattern] [root]`: list matching file and
+- `ffile [pattern] [root]` and `fdir [pattern] [root]`: list matching file and
   directory paths, one per line. Search the current directory by default;
-  use `ff nginx /etc`, `fdir config`, or `ff "" /etc` to list all files there.
+  use `ffile nginx /etc`, `fdir config`, or `ffile "" /etc` to list all files there.
   Matching is a case-insensitive literal substring of the entry name. Hidden
   and ignored entries are included except `.git`; symlinks are not followed.
   Prefer `fd` or Debian/Ubuntu's `fdfind`, then native `find` on Unix or
   PowerShell filesystem traversal. No editor, directory change or fzf needed.
   Output is intended for ordinary filenames (embedded newlines are ambiguous).
-- `ft pattern [root]`: recursively search file contents for a nonempty,
+- `ftext pattern [root]`: recursively search file contents for a nonempty,
   case-insensitive literal string, with filenames and line numbers. Defaults to
-  the current directory; use `ft "connection refused" /var/log` or `ft TODO`.
+  the current directory; use `ftext "connection refused" /var/log` or `ftext TODO`.
   Hidden and ignored files are included; `.git` entries below the root are
   excluded. Prefer `rg`, then `grep` on Unix or native `Select-String` in
   PowerShell. Binary detection and output colors depend on the backend; the
   PowerShell fallback skips files with NUL bytes in the first 8 KiB.
-  PowerShell's `ft` alias is repurposed; use `Format-Table` by name instead.
+  PowerShell's native `ft` (Format-Table) alias is left intact.
   Use `grep` or `rg` directly for regular expressions, pipes and advanced flags.
 - `bak file`: copy one regular file alongside the original using the suffix
   `.YYYYMMDD-HHMMSS.bak`. Preserve file metadata where supported. Reject
