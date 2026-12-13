@@ -20,34 +20,16 @@ unalias e 2>/dev/null || :
 e() { command "$EDITOR" "$@"; }
 
 ##### Aliases for interactive shell
-alias rm='rm -i'
-alias cp='cp -i'
-alias mv='mv -i'
-alias l='ls'
 unalias h 2>/dev/null || :
 alias ta='tmux attach || tmux new'
 unalias config 2>/dev/null || :
 config() { command git --git-dir="$HOME/.dotfiles" --work-tree="$HOME" "$@"; }
 
-##### Minimal safe git aliases
+##### Git shortcuts
 alias g='git'
 alias gs='git status -sb'
-alias gd='git diff'
-alias gds='git diff --staged'
-alias ga='git add -p'
-alias gc='git commit'
-alias gp='git push'
-alias gf='git fetch --prune'
-alias gb='git branch --show-current'
 alias gl='git log --oneline --decorate --graph --max-count=15'
-gxi() (
-  set -o pipefail
-  cd "$(git rev-parse --show-toplevel)" || return
-  git ls-files -ci --exclude-standard -z |
-    xargs -0 sh -c '
-      [ "$#" -eq 0 ] || git --literal-pathspecs rm --cached -- "$@"
-    ' sh
-)
+alias gb='git branch --show-current'
 
 ##### Cross-platform clipboard
 typeset -ga _clip_copy_cmd=()

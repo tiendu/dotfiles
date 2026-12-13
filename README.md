@@ -75,49 +75,33 @@ Older administration notes remain in [workstation notes](docs/workstation.md).
 
 ## Git shortcuts
 
-The existing Bash/Zsh aliases (`gs`, `gd`, `ga`, etc.) remain unchanged.
-The native Git aliases below work in Bash, Zsh and PowerShell with no shell
-startup changes or additional dependencies. Git 2.37+ is recommended.
+Bash, Zsh and PowerShell provide only four shortcuts:
 
-After installing the dotfiles, inspect existing includes and add the alias
-file once (the same commands work in all three shells):
+| Command | Expansion |
+| --- | --- |
+| `g` | `git` |
+| `gs` | `git status -sb` |
+| `gl` | `git log --oneline --decorate --graph --max-count=15` |
+| `gb` | `git branch --show-current` |
+
+Use native Git subcommands for everything else: `g add`, `g commit`, `g push`,
+`g diff`, `g switch`, `g worktree`, etc. There are no hidden flags on `g`.
+`gb` prints nothing in detached HEAD state. No Git alias include is required.
+In PowerShell, `gl` replaces the built-in Get-Location alias; use `pwd` instead.
+
+If upgrading from the old configuration, inspect and remove its include once
+(the following removes only that exact value; a missing value is harmless):
 
 ```sh
 git config --global --get-all include.path
-git config --global --add include.path '~/.config/git/aliases.gitconfig'
+git config --global --fixed-value --unset-all include.path '~/.config/git/aliases.gitconfig'
 ```
 
-Do not repeat the `--add` command if the path is already listed. The include
-preserves your existing name, email, credentials and signing settings. Review
-any existing aliases of the same name; later or higher-priority settings win.
-To inspect the active aliases, run `git config --get-regexp '^alias[.]'`.
-
-| Command | Action |
-| --- | --- |
-| `git new dev` | Create and switch to a new branch |
-| `git update` | Pull from upstream, fast-forward only |
-| `git publish` | Push the current branch to `origin` and set upstream |
-| `git amend` | Amend the last commit with staged changes, keep its message |
-| `git uncommit` | Undo the last commit, keep its changes staged |
-| `git unstage file` | Remove changes from the index, keep the working file |
-| `git discard file` | Discard unstaged changes, restore from the index |
-| `git untrack file` | Remove from the index, leave the working file |
-| `git conflicts` | List unresolved merge conflicts |
-| `git incoming` / `git outgoing` | Compare commits with the fetched upstream |
-| `git graph` / `git branches` | Inspect history or branches |
-| `git wt` | Native worktree command with arbitrary subcommands |
-| `git wtnew dev ../project-dev` | Create a branch and linked worktree |
-| `git wtlist` / `git wtrm ../project-dev` | List or remove worktrees |
-
-Use `amend` and `uncommit` only for unpublished history; `uncommit` needs a
-parent commit. `discard` destroys unstaged changes, so inspect `git diff`
-first. `untrack` stages removal; add the path to `.gitignore` if appropriate.
-`publish` explicitly targets `origin`: check it before publishing a fork or
-private branch. `incoming` and `outgoing` require a configured upstream and
-compare local remote-tracking information; run `git fetch` to refresh it.
-`wtrm` does not force removal or delete the branch. Resolve conflicts, stage
-the fixed files and use the appropriate native Git continue command
-(`git merge --continue`, `git rebase --continue`, etc.).
+If the include is listed under a different spelling, remove that exact value
+instead. Other global configuration and personal aliases are untouched. Start
+fresh shells so the removed shell aliases and functions are no longer loaded.
+Use `rm -i`, `cp -i` or `mv -i` explicitly when confirmation is needed; the
+shell configuration no longer aliases these commands.
 
 Optionally enable the separate defaults file, once, after reviewing it:
 
@@ -125,18 +109,31 @@ Optionally enable the separate defaults file, once, after reviewing it:
 git config --global --add include.path '~/.config/git/defaults.gitconfig'
 ```
 
-It enables fast-forward-only pulls, automatic upstream setup on normal pushes,
-fetch pruning, zdiff3 conflict markers, reuse of recorded conflict resolutions,
-columns and recent-first branch sorting. These are opt-in behavior changes,
-not required for aliases. Review reused conflict resolutions before staging.
-
-To disable either include, without deleting other global configuration:
+It enables fast-forward-only pulls and zdiff3 conflict markers only. Git 2.37+
+is recommended. No automatic upstream setup, fetch pruning, or reuse of recorded
+conflict resolutions is configured here. Use `g pull --rebase`, `g push -u`,
+`g fetch --prune`, etc. explicitly when appropriate.
+For stock Git behavior, leave this include disabled or remove it:
 
 ```sh
-git config --global --fixed-value --unset-all include.path '~/.config/git/aliases.gitconfig'
 git config --global --fixed-value --unset-all include.path '~/.config/git/defaults.gitconfig'
 ```
 
+
+## Smoke test
+
+From an ordinary repository clone (not the bare Git directory), run:
+
+```sh
+sh tests/smoke.sh
+```
+
+This uses a temporary home, test Git repository and private tmux socket. It
+checks installed runtimes and reports missing optional tools as skips. Bash,
+Zsh, Vim, Neovim and tmux are exercised when available; PowerShell is parsed
+without loading the profile. On Windows, run the shell test from Git Bash or
+check the PowerShell profile separately. Interactive keyboard and terminal
+behavior still needs a manual check on each platform.
 
 ## Helper reference
 

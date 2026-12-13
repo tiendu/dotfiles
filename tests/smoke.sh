@@ -1,0 +1,119 @@
+#!/bin/sh
+# Run from any directory using a normal checkout. Optional runtimes are skipped.
+set -eu
+root=$(CDPATH= cd -- "$(dirname -- "$0")/.." && pwd)
+work=$(mktemp -d "${TMPDIR:-/tmp}/dotfiles-smoke.XXXXXX")
+# Keep the tmux socket path short and private (including on macOS).
+socket="$work/tmux.sock"
+cleanup() {
+    if command -v tmux >/dev/null 2>&1; then
+        tmux -S "$socket" kill-server >/dev/null 2>&1 || :
+    fi
+    rm -rf -- "$work"
+}
+trap cleanup EXIT
+trap 'exit 130' INT
+trap 'exit 143' TERM
+pass() { printf 'PASS %s\n' "$1"; }
+skip() { printf 'SKIP %s (not installed)\n' "$1"; }
+run() {
+    name=$1; shift
+    if "$@" >"$work/log" 2>&1; then pass "$name"; else
+        cat "$work/log" >&2
+        printf 'FAIL %s\n' "$name" >&2
+        exit 1
+    fi
+}
+export HOME="$work/home" ZDOTDIR="$work/home"
+export XDG_CONFIG_HOME="$HOME/.config" XDG_DATA_HOME="$HOME/.local/share"
+export XDG_STATE_HOME="$HOME/.local/state" XDG_CACHE_HOME="$HOME/.cache"
+export GIT_CONFIG_NOSYSTEM=1 GIT_CONFIG_GLOBAL=/dev/null
+export TERM=xterm-256color
+unset TMUX TMUX_PANE ENV BASH_ENV INPUTRC CDPATH GIT_DIR GIT_WORK_TREE GIT_INDEX_FILE HISTFILE VIMINIT EXINIT MYVIMRC GIT_CONFIG_COUNT GIT_CONFIG_PARAMETERS
+# Bash startup should not inherit any personal Readline settings.
+export INPUTRC=/dev/null
+mkdir -p "$HOME/.config/nvim" "$work/repo"
+cp "$root/.vimrc" "$HOME/.vimrc"
+cp "$root/.config/nvim/init.vim" "$HOME/.config/nvim/init.vim"
+cd "$work/repo"
+git init -q
+git -c user.name=Smoke -c user.email=smoke@example.invalid -c commit.gpgsign=false commit --allow-empty -qm initial
+mkdir sample
+printf 'needle\n' > sample/example.txt
+export SMOKE_WORK="$work"
+# The same tests run in Bash and Zsh after the actual rc file has been loaded.
+cat > "$work/check-shell" <<'CHECK'
+set -e
+for name in g gs gb gl e ff fdir ft bak h watch ports sysinfo config clipcopy clippaste; do
+    type "$name" >/dev/null
+done
+for name in ga gc gp gf gd gds gxi; do
+    if type "$name" >/dev/null 2>&1; then
+        # An unrelated executable with the same name is not a shell alias.
+        if alias "$name" >/dev/null 2>&1 || typeset -f "$name" >/dev/null 2>&1; then
+            printf 'Unexpected legacy shortcut: %s\n' "$name" >&2
+            exit 1
+        fi
+    fi
+done
+for name in rm cp mv; do
+    if alias "$name" >/dev/null 2>&1; then exit 1; fi
+done
+for candidate in nvim vim vi; do
+    if command -v "$candidate" >/dev/null 2>&1; then break; fi
+done
+[ "$EDITOR" = "$candidate" ] && [ "$VISUAL" = "$EDITOR" ]
+g --version >/dev/null
+[ "$(gb)" = "$(git branch --show-current)" ]
+gs | grep -q '^## '
+gl | grep -q 'initial'
+ff example | grep -q 'example.txt'
+fdir sample | grep -q 'sample'
+ft needle sample | grep -q 'needle'
+bak sample/example.txt | grep -q '\.bak$'
+rm -f sample/*.bak
+CHECK
+if command -v bash >/dev/null 2>&1; then
+    run 'Bash syntax' bash -n "$root/.bashrc"
+    run 'Bash startup, Vi, Git, helpers and prompt' bash --noprofile --rcfile "$root/.bashrc" -ic '
+        set -o | grep -Eq "^vi[[:space:]]+on$" || exit 1
+        false; _prompt; rc=$?
+        [[ $rc == 1 && $PS1 == "# "*"[1]"*"\n" ]] || exit 1
+        . "$SMOKE_WORK/check-shell"
+    '
+else skip Bash; fi
+if command -v zsh >/dev/null 2>&1; then
+    run 'Zsh syntax' zsh -f -n "$root/.zshrc"
+    run 'Zsh startup, Vi, Git, helpers and prompt' zsh -f -ic '
+        source "$1" || exit 1
+        bindkey -lL main | grep -q viins || exit 1
+        false; print -P -- "$PROMPT" > "$SMOKE_WORK/prompt"
+        grep -Eq "^# .*\[1\]$" "$SMOKE_WORK/prompt" || exit 1
+        source "$SMOKE_WORK/check-shell"
+    ' smoke "$root/.zshrc"
+else skip Zsh; fi
+if command -v vim >/dev/null 2>&1; then
+    run 'Vim config' vim -N -u "$HOME/.vimrc" -i NONE -n -es \
+        -c 'if !&number || !&relativenumber || &shiftwidth != 4 | cquit | endif' -c 'qa!'
+else skip Vim; fi
+if command -v nvim >/dev/null 2>&1; then
+    run 'Neovim shared config' nvim --headless -u "$HOME/.config/nvim/init.vim" -i NONE -n \
+        -c 'if !&number || !&relativenumber || &shiftwidth != 4 | cquit | endif' -c 'qa!'
+else skip Neovim; fi
+if command -v tmux >/dev/null 2>&1; then
+    run 'tmux startup' tmux -S "$socket" -f "$root/.tmux.conf" new-session -d -s smoke 'sleep 60'
+    [ "$(tmux -S "$socket" show-options -gqv prefix)" = C-b ]
+    [ "$(tmux -S "$socket" show-window-options -gqv mode-keys)" = vi ]
+    [ "$(tmux -S "$socket" show-options -gqv status-keys)" = vi ]
+    pass 'tmux native Vi and prefix'
+else skip tmux; fi
+if command -v pwsh >/dev/null 2>&1; then
+    export SMOKE_PS_PROFILE="$root/.config/powershell/Microsoft.PowerShell_profile.ps1"
+    run 'PowerShell profile syntax' pwsh -NoLogo -NoProfile -NonInteractive -Command '
+        $tokens = $null; $errors = $null
+        [void][System.Management.Automation.Language.Parser]::ParseFile($env:SMOKE_PS_PROFILE, [ref]$tokens, [ref]$errors)
+        if ($errors.Count) { $errors | Out-String | Write-Error; exit 1 }
+    '
+else skip PowerShell; fi
+run 'Git defaults syntax' git config --file "$root/.config/git/defaults.gitconfig" --list
+printf 'Smoke checks completed. Test interactive keys and prompt on your own terminal too.\n'

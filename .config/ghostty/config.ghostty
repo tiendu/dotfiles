@@ -34,7 +34,4 @@ bell-features = no-system,no-audio,no-attention,no-title,border
 # Close confirmation
 confirm-close-surface = always
 
-# Updates
-auto-update = off
-
 macos-option-as-alt = left

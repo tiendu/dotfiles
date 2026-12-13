@@ -72,9 +72,11 @@ if [[ -r /usr/share/bash-completion/bash_completion ]]; then
 fi
 
 config() { command git --git-dir="$HOME/.dotfiles" --work-tree="$HOME" "$@"; }
-alias gs='git status -sb' gd='git diff' gds='git diff --staged' gl='git log --oneline --decorate --graph --max-count=15'
-alias g='git' gc='git commit' gb='git branch --show-current'
-alias gf='git fetch --prune' ga='git add -p' gp='git push' ta='tmux attach || tmux new'
+alias g='git'
+alias gs='git status -sb'
+alias gl='git log --oneline --decorate --graph --max-count=15'
+alias gb='git branch --show-current'
+alias ta='tmux attach || tmux new'
 alias ..='cd ..' ...='cd ../..' ....='cd ../../..' .....='cd ../../../..'
 mkcd() {
   [[ $# == 1 && -n $1 ]] || { printf 'usage: mkcd directory\n' >&2; return 2; }

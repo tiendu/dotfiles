@@ -1,16 +1,5 @@
-# Optional behavior changes. Git 2.37+ recommended.
-[push]
-    default = simple
-    autoSetupRemote = true
+# Optional safeguards and readable conflicts; Git 2.37+ recommended.
 [pull]
     ff = only
-[fetch]
-    prune = true
 [merge]
     conflictStyle = zdiff3
-[rerere]
-    enabled = true
-[column]
-    ui = auto
-[branch]
-    sort = -committerdate

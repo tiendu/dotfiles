@@ -203,9 +203,9 @@ basic binary-file filter. Use `Format-Table` by name: the profile repurposes
 its built-in `ft` alias. `bak` copies one existing file to a timestamped
 backup beside it. None of these helpers changes the current location.
 
-The [native Git shortcuts](../README.md#git-shortcuts) also work in PowerShell.
-Follow the opt-in Git configuration steps there; no PowerShell aliases or
-profile changes are necessary.
+The profile provides `g`, `gs`, `gl` and `gb`, matching Bash and Zsh.
+Use native Git subcommands (e.g. `g add`, `g commit`, `g push`) for other tasks.
+See [Git shortcuts](../README.md#git-shortcuts) for migration and optional defaults.
 
 ## 7. Update and recover
 

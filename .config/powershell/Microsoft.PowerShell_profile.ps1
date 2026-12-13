@@ -17,6 +17,14 @@ function config {
     & git --git-dir="$HOME/.dotfiles" --work-tree="$HOME" @args
 }
 
+# Git shortcuts: native subcommands and three read-only views.
+Set-Alias -Name g -Value git
+function gs { & git status -sb @args }
+function Get-DotfileGitLog { & git log --oneline --decorate --graph --max-count=15 @args }
+# Replace PowerShell's built-in gl (Get-Location); pwd still works.
+Set-Alias -Name gl -Value Get-DotfileGitLog -Force
+function gb { & git branch --show-current @args }
+
 # Show up to 15 recent unique session matches, oldest first, retaining native IDs.
 function Find-DotfileHistory {
     param([string]$Pattern = '')
