@@ -1,26 +1,76 @@
-# Dotfiles
+# Dotfiles — minimal
 
-Powerful, portable interactive environments for Bash, Zsh, PowerShell 7, Vim,
-Neovim, tmux and Ghostty. No plugin manager or mandatory third-party framework.
-Optional executables enhance the environment when already installed.
+Native shells, nano, tmux, Ghostty and everyday command-line tools.
+No modal editing, plugins, syntax parser, automatic monitoring, or prompt framework.
+Optional tools can be used directly; none is required for startup.
 
 ## Install
 
-Back up existing dotfiles before checking out into your home directory.
+Back up existing dotfiles first. Use a separate clone to review changes.
 
 ```sh
 git clone --bare https://github.com/tiendu/dotfiles.git "$HOME/.dotfiles"
-git --git-dir="$HOME/.dotfiles" --work-tree="$HOME" checkout main
+git --git-dir="$HOME/.dotfiles" --work-tree="$HOME" checkout minimal
 git --git-dir="$HOME/.dotfiles" --work-tree="$HOME" config --local status.showUntrackedFiles no
 ```
 
-`config status`, `config diff` and `config add` manage the bare repository.
-Bash login shells must source `~/.bashrc` if they do not already do so.
-PowerShell 7 on Linux/macOS normally reads `~/.config/powershell/Microsoft.PowerShell_profile.ps1`;
-check `$PROFILE` if using a custom configuration location.
+For an existing installation, check `config status` and ensure a clean tree.
+Fetch the branch with `config fetch origin refs/heads/minimal:refs/remotes/origin/minimal`,
+then `config switch -c minimal --track origin/minimal` (or `config switch minimal`
+if a local branch already exists, followed by `config merge --ff-only origin/minimal`).
+Do not force checkout. Start a fresh shell, reload Ghostty, and close old tmux
+sessions before starting a new server. `config switch main` restores the old
+tracked configuration from a clean tree. Bash login shells must source `.bashrc`.
+Windows: see [PowerShell setup](docs/windows.md).
 
-**Windows:** Follow the [PowerShell 7 setup guide](docs/windows.md) for WinGet,
-installation, profile loading, optional tools and recovery.
+## Editor
+
+Use GNU nano 6.4+ for the full tracked `.nanorc`. On macOS, `brew install nano`
+is optional but recommended; Apple's bundled Pico does not support GNU options.
+`e file` uses only the tracked nanorc when GNU nano is present, avoiding inherited
+syntax rules and custom bindings. Otherwise it launches the available `nano`
+without flags. No editor fallback to vi. Older unconfigured remote nano works
+with its own default bindings. `EDITOR` and `VISUAL` are `nano`; direct invocation
+may read system configuration. No automatic syntax include or tab conversion.
+
+| Keys | Action in configured GNU nano |
+| --- | --- |
+| Ctrl+A / Ctrl+E | Start / end of line |
+| Ctrl+B / Ctrl+F | Left / right |
+| Ctrl+P / Ctrl+N | Up / down |
+| Alt+B / Alt+F | Previous / next word |
+| Ctrl+O / Ctrl+X | Write file / exit |
+| Ctrl+K / Ctrl+U | Cut / paste |
+| Ctrl+W | Search |
+| Alt+U / Alt+E | Undo / redo |
+
+These few rebindings are deliberate for arrowless keyboards. They are not a new
+editing mode. Nano 8+ changed some native navigation keys; stock remote versions
+may differ. Help remains visible; Alt+X toggles it. The position log records file
+names and locations locally; use `nano -I` when needed for sensitive editing.
+
+## Shells and terminal
+
+Bash/Zsh use native Emacs bindings, native completion and history. PowerShell
+uses PSReadLine Emacs mode with predictions disabled. Its built-in token coloring
+is unchanged. The prompt shows host, directory and failure status without polling;
+PowerShell uses `[!]` rather than a possibly stale native exit code.
+
+`ff`, `fdir`, `ft`, `bak`, `h`, `config`, `mkcd`, `extract`, `watch`, `ports`,
+`path_entries`, `clipcopy`, `clippaste` and `sysinfo` remain available. `sysinfo`
+uses native utilities instead of custom gauges. `watch` on Unix accepts a
+command and arguments, or `-n seconds`; use `watch sh -c 'pipeline'` for pipelines.
+No automatic fzf, zoxide, or eza integration; they remain usable if installed.
+The shell no longer adds Miniforge or Homebrew GNU-tool directories automatically;
+configure those separately if your work needs them.
+
+Ghostty keeps its theme, font, padding and left Option as Meta, with a static cursor.
+tmux 3.2+ uses native Emacs copy mode and Ctrl+Z prefix. Prefix twice sends Ctrl+Z.
+Prefix Ctrl+B/F/P/N selects panes without arrow keys; prefix `o` cycles panes.
+Prefix `[` enters copy mode; Ctrl+Space selects; Alt+W copies; prefix `]` pastes.
+Prefix S toggles synchronized panes; a red SYNC warning remains visible.
+
+Older administration notes remain in [workstation notes](docs/workstation.md).
 
 ## Git shortcuts
 
@@ -86,20 +136,9 @@ git config --global --fixed-value --unset-all include.path '~/.config/git/aliase
 git config --global --fixed-value --unset-all include.path '~/.config/git/defaults.gitconfig'
 ```
 
-## Shells
 
-- Vi editing, fast `jk` escape (250 ms), mode indicator, history search by
-  prefix (Up/Down), case-insensitive completion and directory-aware prompts.
-- Bash: native Readline, history sync, optional system bash-completion.
-  Native matching-parenthesis blink. Older Readline versions may not display
-  mode labels. No custom syntax parser.
-- Zsh: native completion, shared history, command highlighting,
-  cursor-aware bracket highlighting and recent history suggestions (Right Arrow
-  accepts at end of line). Bracket matching ignores quoted/escaped text and is
-  not a shell syntax validator. No plugins.
-- PowerShell: PSReadLine incremental history, syntax colors, history predictions,
-  Tab menu completion, Ctrl+R, F1 and Alt+E when available. No external modules
-  required beyond PSReadLine, normally bundled with PowerShell 7. Use 7.2+.
+## Helper reference
+
 - `h [pattern]`: show the latest 15 unique commands (or matching commands),
   oldest first so the newest is closest to the prompt. Native history IDs
   are retained. Use `h docker` or `h "git commit"` for case-insensitive literal
@@ -138,84 +177,5 @@ git config --global --fixed-value --unset-all include.path '~/.config/git/defaul
   With no directory, it extracts into the current directory as before. A
   supplied destination must not already exist. Use trusted archives only;
   no-overwrite flags and a fresh directory are not a sandbox.
-- Zsh `watch` and the Bash fallback buffer text output before repainting;
+- Unix `watch` fallback buffer text output before repainting;
   use them for finite, non-interactive commands rather than TUIs or streams.
-- Zsh keeps native Vi `p`/`P` registers and Ctrl+V literal insertion. Clipboard
-  commands require a working local OS clipboard backend. For SSH, use tmux's
-  OSC 52 copy mode with a compatible terminal.
-- Optional: fzf (shell integration requires 0.48+), fd/fdfind, zoxide, eza, ripgrep,
-  bat, jq. Install independently if desired; no automatic installs.
-- The prompt never calls Git or enumerates directory entries. Run `sysinfo`
-  for detailed gauges and directory statistics. `FILE` counts immediate files,
-  `DIR` counts immediate directories, and the size is the combined apparent
-  size of those files.
-  Hidden entries are included; symlinks/reparse points are excluded. Bash and
-  Zsh count regular files only; PowerShell counts non-link .NET FileInfo entries.
-- Directory results refresh on `sysinfo` after a directory change or 30 seconds.
-  At most 512 entries are inspected per refresh. A `+` after a count or before
-  a size unit marks a partial result (a lower bound), e.g. `FILE 480+ │ DIR 32+
-  │ 2.4+ GiB`. `?` marks unavailable information. Enumeration is non-recursive.
-  Bash uses
-  standard find/stat only on refresh; Zsh and PowerShell use native facilities.
-  A slow filesystem can still delay `sysinfo`; no background cache is used.
-- The prompt uses a compact VHS-style heavy rail, geometric Vi-mode markers,
-  a chevron and a red cross on failure (with the exit code in Bash/Zsh).
-  Failures appear at the end of the system information, after any warnings.
-  Date/time precedes the hostname and any resource warnings. Bold blue `┃`
-  separates information groups; dim `│` separates warnings within a group.
-  The path has its own line, without directory statistics.
-  The input always has its own line. Metadata splits across rows in narrow
-  panes; paths retain a 40-cell middle-ellipsis cap. No background colors
-  or right prompt. Bash keeps its live mode on the input line. Panes
-  below 20 columns use a minimal input prompt. Zsh reflows on ZLE redraws after
-  resize; Bash and PowerShell re-evaluate width on the next prompt (PowerShell
-  also on Vi-mode repaint). Zsh and PowerShell use terminal cell widths where
-  available; Bash estimates Unicode widths conservatively using UTF-8 bytes.
-- Resource warnings appear only when available reserve is low: amber `△`
-  (CPU <20%, MEM <20%, DSK <15%) or red `▲` (CPU <5%, MEM <10%, DSK <5%).
-  Healthy and unavailable readings are omitted. Warnings wrap onto additional
-  rows when needed; the exit marker stays last. `sysinfo` shows the existing
-  five-cell gauges: `▓` remaining reserve, `░` consumed, `?` unavailable.
-  Four or five filled cells are green, two or three amber, and one red (zero
-  is empty); gauge colors represent fill levels, not warning thresholds.
-  CPU and memory samples refresh after five seconds (15 on Windows), either
-  on a new prompt or when running `sysinfo`. Linux uses CPU idle tick deltas
-  and MemAvailable (or a
-  cache-aware fallback); macOS estimates CPU from per-process usage and memory
-  from free/inactive/speculative pages. FreeBSD Bash/Zsh use kern.cp_time and
-  VM page counters. Windows PowerShell uses processor idle and free memory CIM
-  counters. Unsupported readings and the first CPU delta show `?`.
-  DSK measures user-available space divided by total filesystem capacity,
-  using POSIX df on Unix and .NET DriveInfo on Windows drive-letter volumes.
-  It refreshes when the working directory changes or after 30 seconds, not
-  on Vi-mode repaint. Windows uses the drive root; folder-mounted volumes and
-  UNC paths may not be represented correctly or may show `?`.
-  Disk space is not disk I/O throughput. Network mounts may delay a refresh.
-  Each profile is self-contained; no sleep, daemon, Git query or third-party tool.
-  Samples can span idle time between commands; this is not live monitoring.
-- Arrowless Insert-mode editing: Ctrl+F (forward / accept history suggestion
-  in Zsh and PSReadLine), Ctrl+B (back), Ctrl+A/E (line start/end), Ctrl+P/N
-  (previous/next history), Ctrl+R (reverse history search), Ctrl+Space (complete),
-  Tab and Shift+Tab (completion / previous candidate). Zsh also uses Ctrl+P/N
-  to cycle completion-menu candidates. Menu behavior in Bash and PowerShell
-  follows native Readline/PSReadLine. Some terminals intercept Ctrl+Space.
-  Native Ctrl+R takes precedence over optional fzf's Ctrl+R binding.
-
-## Editors and terminal
-
-Vim/Neovim keep relative line numbers, `jk`, native completion, persistent undo,
-whitespace visibility, native matching-bracket highlighting and explicit saves.
-Both use 2-space defaults, 4-space Python indentation, hard tabs for Make/Go,
-Alt+J/K to move lines, Esc to clear search, Space+W/Q/X for save/quit, and
-Space+C followed by O/C/N/P for quickfix open/close/next/previous. Use `:grep`
-with ripgrep when installed. Neovim retains native EditorConfig support where
-available, yank feedback and dedicated TODO/trailing-whitespace highlighting.
-No automatic save or whitespace rewrite. For sensitive files, use
-`:setlocal noundofile` before editing.
-
-tmux retains Vi copy mode, Ctrl-A, pane navigation/resize, synchronized panes,
-session picker and popup (Ctrl-A then Ctrl-G), OSC 52 and large scrollback.
-A red SYNC warning stays visible while synchronized panes are enabled.
-Use tmux 3.2+; Ghostty retains the cursor shader and appearance settings.
-
-Older general system administration notes are retained in [workstation notes](docs/workstation.md).

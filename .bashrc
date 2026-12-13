@@ -1,18 +1,21 @@
 # ~/.bashrc
 case $- in *i*) ;; *) return ;; esac
 
-export LESS='-iMQRFX'
-for d in /opt/homebrew/bin "$HOME/.local/bin" /opt/homebrew/opt/*/libexec/gnubin "$HOME/miniforge/bin"; do
+# Prefer GNU nano from Homebrew if installed; no mandatory dependencies.
+for d in "$HOME/.local/bin" /usr/local/bin /opt/homebrew/bin; do
   [[ -d $d && :$PATH: != *":$d:"* ]] && PATH="$d:$PATH"
 done
 export PATH
-if command -v nvim >/dev/null 2>&1; then
-  export EDITOR=nvim
-  alias vi=nvim vim=nvim
-elif command -v vim >/dev/null 2>&1; then export EDITOR=vim
-else export EDITOR=vi
-fi
-export VISUAL="$EDITOR"
+export EDITOR=nano VISUAL=nano
+export LESS='-iMQRFX'
+# Apple ships Pico as nano on some macOS versions. Do not pass GNU-only flags to it.
+e() {
+  if [[ $(command nano --version 2>/dev/null) == *'GNU nano'* && -r $HOME/.nanorc ]]; then
+    command nano --rcfile="$HOME/.nanorc" "$@"
+  else
+    command nano "$@"
+  fi
+}
 
 HISTSIZE=10000
 HISTFILESIZE=20000
@@ -57,20 +60,9 @@ h() {
       }'
 }
 
-shopt -s globstar 2>/dev/null || :
-set -o vi
-# Native Readline matching feedback for closing parentheses.
-bind 'set blink-matching-paren on' 2>/dev/null || :
-bind 'set show-mode-in-prompt on' 2>/dev/null || :
-bind 'set vi-ins-mode-string "\1\e[1;34m\2┗━━┫ \1\e[0;32m\2● INS\1\e[1;34m\2 ┣━━\1\e[0m\2"' 2>/dev/null || :
-bind 'set vi-cmd-mode-string "\1\e[1;34m\2┗━━┫ \1\e[0;33m\2■ NOR\1\e[1;34m\2 ┣━━\1\e[0m\2"' 2>/dev/null || :
-bind 'set keyseq-timeout 250' 2>/dev/null || :
-bind -m vi-insert '"jk": vi-movement-mode'
+
+set -o emacs
 bind 'set completion-ignore-case on'
-bind -m vi-insert '"\e[A": history-search-backward'
-bind -m vi-insert '"\e[B": history-search-forward'
-bind -m vi-insert '"\eOA": history-search-backward'
-bind -m vi-insert '"\eOB": history-search-forward'
 # Native completion on Linux when already installed.
 if [[ -r /usr/share/bash-completion/bash_completion ]]; then
   . /usr/share/bash-completion/bash_completion
@@ -143,17 +135,7 @@ if ! command -v watch >/dev/null 2>&1; then
   )
 fi
 
-if command -v eza >/dev/null 2>&1; then
-  alias ll='eza -l' la='eza -la' tree='eza --tree --level=3'
-else
-  alias ll='ls -l' la='ls -la'
-fi
-if command -v zoxide >/dev/null 2>&1; then eval "$(zoxide init bash)"; fi
-if command -v fzf >/dev/null 2>&1; then
-  # fzf >= 0.48; older builds remain usable as a command.
-  _fzf_init=$(fzf --bash 2>/dev/null) && eval "$_fzf_init"
-  unset _fzf_init
-fi
+alias ll='ls -l' la='ls -la'
 # List matching paths; optional fd/fdfind only accelerates discovery.
 _find_paths() (
   set -o pipefail
@@ -222,319 +204,22 @@ ports() {
   else printf 'ports: ss or lsof required\n' >&2; return 127; fi
 }
 
-# Directory statistics: immediate entries only; reuse the current result for 30s.
-_dir_path=''
-_dir_time=0
-_dir_info='FILE ? │ DIR ? │ ?'
-
-_directory_info() {
-  [[ $_dir_path == "$PWD" ]] && (( SECONDS - _dir_time >= 0 && SECONDS - _dir_time < 30 )) && return 0
-  local entry sizes n bytes=0 files=0 dirs=0 seen=0 complete=0 size='?' suffix='+'
-  local unit=1 label=B
-  local -a paths=()
-  _dir_path=$PWD
-  _dir_info='FILE ? │ DIR ? │ ?'
-  if [[ -r . && -x . ]]; then
-    # NUL-separated entries, no recursion. A final empty record marks success.
-    while IFS= read -r -d '' entry; do
-      if [[ -z $entry ]]; then complete=1; break; fi
-      (( seen >= 512 )) && break
-      (( seen += 1 ))
-      if [[ -L $entry ]]; then continue
-      elif [[ -d $entry ]]; then (( dirs += 1 ))
-      elif [[ -f $entry ]]; then paths+=("$entry"); (( files += 1 ))
-      fi
-    done < <(command find . ! -name . -prune -print0 2>/dev/null && printf '\0')
-    if (( ! complete && seen == 0 )); then _dir_time=$SECONDS; return 0; fi
-    (( complete )) && suffix=''
-    if (( files == 0 )); then size='0 B'
-    else
-      # One batch stat, not one process per file. macOS ships BSD stat.
-      if [[ $OSTYPE == darwin* ]]; then
-        sizes=$(/usr/bin/stat -f '%z' "${paths[@]}" 2>/dev/null) || sizes=''
-      else
-        sizes=$(command stat -c '%s' -- "${paths[@]}" 2>/dev/null) || sizes=''
-      fi
-      if [[ -n $sizes ]]; then
-        local measured=0 valid=1
-        while IFS= read -r n; do
-          if [[ $n =~ ^[0-9]+$ ]]; then
-            (( bytes += n, measured += 1 ))
-            (( bytes >= 0 )) || valid=0
-          else valid=0; fi
-        done <<< "$sizes"
-        if (( valid && measured == files )); then
-          for label in B KiB MiB GiB TiB; do
-            (( bytes / unit < 1024 )) && break
-            [[ $label == TiB ]] && break
-            (( unit *= 1024 ))
-          done
-          if (( unit == 1 )); then size="$bytes B"
-          else printf -v size '%d.%d %s' "$((bytes / unit))" "$(((bytes % unit) * 10 / unit))" "$label"; fi
-        fi
-      fi
-    fi
-    # Partial counts and measured bytes are lower bounds, not estimates.
-    if [[ -n $suffix && $size != '?' ]]; then
-      size="${size% *}+ ${size##* }"
-    fi
-    _dir_info="FILE $files$suffix │ DIR $dirs$suffix │ $size"
-  fi
-  _dir_time=$SECONDS
-}
-
-# Resource samples are cached independently of directory statistics.
-_reserve_time=-10
-_reserve_snapshot=''
-_reserve_cpu='?' _reserve_mem='?' _reserve_dsk='?'
-_reserve_disk_time=-30
-_reserve_disk_path=''
-# Native OS counters; no helper script or sampling delay.
-_reserve_collect() {
-  local ncpu bytes
-  case $OSTYPE in
-    linux*)
-      # Separate getline calls: a missing counter must not hide the others.
-      LC_ALL=C command awk '
-        BEGIN {
-          if ((getline < "/proc/stat") > 0 && $1=="cpu" && NF>=9) {
-            total=0; for(i=2;i<=9;i++) total+=$i
-            printf "C %.0f %.0f\n", total, $5
-          }
-          close("/proc/stat")
-          while ((getline < "/proc/meminfo") > 0) {
-            if ($1=="MemTotal:") totalmem=$2
-            if ($1=="MemAvailable:") { available=$2; have=1 }
-            if ($1=="MemFree:") { free=$2; havefree=1 }
-            if ($1=="Buffers:") buffers=$2
-            if ($1=="Cached:") cached=$2
-            if ($1=="SReclaimable:") reclaim=$2
-            if ($1=="Shmem:") shmem=$2
-          }
-          close("/proc/meminfo")
-          if(!have && havefree) { available=free+buffers+cached+reclaim-shmem; have=1 }
-          if(totalmem>0 && have) print "M", 100*available/totalmem
-        }' 2>/dev/null
-      ;;
-    freebsd*)
-      LC_ALL=C /sbin/sysctl -n kern.cp_time 2>/dev/null | LC_ALL=C command awk '
-        NF==5 { for(i=1;i<=5;i++) total+=$i; printf "C %.0f %.0f\n",total,$5 }'
-      LC_ALL=C /sbin/sysctl vm.stats.vm.v_page_count vm.stats.vm.v_free_count vm.stats.vm.v_inactive_count vm.stats.vm.v_cache_count 2>/dev/null | LC_ALL=C command awk '
-        $1=="vm.stats.vm.v_page_count:" { total=$2 }
-        $1=="vm.stats.vm.v_free_count:" { free=$2; f=1 }
-        $1=="vm.stats.vm.v_inactive_count:" { inactive=$2; a=1 }
-        $1=="vm.stats.vm.v_cache_count:" { cache=$2 }
-        END { if(total>0 && f && a) print "M",100*(free+inactive+cache)/total }'
-      ;;
-    darwin*)
-      ncpu=$(/usr/sbin/sysctl -n hw.logicalcpu 2>/dev/null)
-      LC_ALL=C /bin/ps -A -o %cpu= 2>/dev/null | LC_ALL=C command awk -v n="$ncpu" '
-        NF==1 && $1 ~ /^[0-9]+([.][0-9]+)?$/ { sum+=$1; seen++ }
-        END { if(n>0 && seen) print "P", 100-sum/n }'
-      bytes=$(/usr/sbin/sysctl -n hw.memsize 2>/dev/null)
-      LC_ALL=C /usr/bin/vm_stat 2>/dev/null | LC_ALL=C command awk -v bytes="$bytes" '
-        NR==1 { for(i=1;i<=NF;i++) if($i=="of") page=$(i+1) }
-        /^Pages free:/ { free=$NF+0; f=1 }
-        /^Pages inactive:/ { inactive=$NF+0; a=1 }
-        /^Pages speculative:/ { speculative=$NF+0 }
-        END { if(bytes>0 && page>0 && f && a) print "M", 100*page*(free+inactive+speculative)/bytes }'
-      ;;
-  esac
-  return 0
-}
-
-_reserve_sample() {
-  (( SECONDS - _reserve_time >= 0 && SECONDS - _reserve_time < 5 )) && return 0
-  _reserve_time=$SECONDS
-  local sample
-  # State is passed as data, not evaluated or written to disk.
-  sample=$(_reserve_collect | LC_ALL=C command awk -v prev="$_reserve_snapshot" '
-    function percent(v) { if(v<0) v=0; if(v>100) v=100; return int(v+0.5) }
-    BEGIN {
-      cpu=mem="?"; split(prev,p," "); oldtotal=p[1]+0; oldidle=p[2]+0
-    }
-    $1=="C" {
-      total=$2; idle=$3
-      if(oldtotal>0 && total>oldtotal && idle>=oldidle && idle-oldidle<=total-oldtotal)
-        cpu=percent(100*(idle-oldidle)/(total-oldtotal))
-    }
-    $1=="P" { cpu=percent($2) }
-    $1=="M" { mem=percent($2) }
-    END { printf "%s|%s|%.0f %.0f\n", cpu,mem,total,idle }
-  ' 2>/dev/null) || sample=''
-  if [[ $sample == *'|'*'|'* ]]; then
-    IFS='|' read -r _reserve_cpu _reserve_mem _reserve_snapshot <<< "$sample"
-  else
-    _reserve_cpu='?' _reserve_mem='?' _reserve_snapshot=''
-  fi
-  return 0
-}
-
-# Cache the current filesystem independently; refresh immediately after cd.
-_reserve_disk_sample() {
-  [[ $_reserve_disk_path == "$PWD" ]] && (( SECONDS - _reserve_disk_time >= 0 && SECONDS - _reserve_disk_time < 30 )) && return 0
-  _reserve_disk_path=$PWD
-  _reserve_disk_time=$SECONDS
-  _reserve_dsk='?'
-  local report value
-  # POSIX df: available blocks / total blocks (excludes reserved blocks from available).
-  # Use the current directory, not the root disk. Handle spaces in mount/device names.
-  report=$(LC_ALL=C command df -Pk . 2>/dev/null) || return 0
-  value=$(printf '%s\n' "$report" | LC_ALL=C command awk '
-    NR>1 { for(i=2;i+4<=NF;i++) {
-      if($i ~ /^[0-9]+$/ && $(i+1) ~ /^[0-9]+$/ && $(i+2) ~ /^-?[0-9]+$/ && $(i+3) ~ /^[0-9]+%$/ && $i>0) {
-        v=100*$(i+2)/$i; if(v<0)v=0; if(v>100)v=100; print int(v+0.5); exit
-      }
-    }}') || return 0
-  case $value in ''|*[!0-9]*) ;; *) _reserve_dsk=$value ;; esac
-  return 0
-}
-
-_reserve_bar() {
-  local v=$1 n=5 filled=0 i color=90 bar=''
-  if [[ $v =~ ^[0-9]+$ ]] && (( v <= 100 )); then
-    filled=$(((v*n+50)/100))
-    if (( filled >= 4 )); then color=32; elif (( filled >= 2 )); then color=33; else color=31; fi
-    for ((i=0;i<filled;i++)); do bar+=▓; done
-    bar="\\[\\e[1;${color}m\\]$bar\\[\\e[0;90m\\]"
-    for ((i=filled;i<n;i++)); do bar+=░; done
-  else
-    bar='\[\e[90m\]  ?  '
-  fi
-  REPLY="$bar\[\e[0m\]"
-}
-
-_reserve_render() {
-  local cpu mem dsk REPLY
-  _reserve_bar "$_reserve_cpu"; cpu=$REPLY
-  _reserve_bar "$_reserve_mem"; mem=$REPLY
-  _reserve_bar "$_reserve_dsk"; dsk=$REPLY
-  _reserve_line="CPU $cpu \[\e[90m\]│\[\e[0m\] MEM $mem \[\e[90m\]│\[\e[0m\] DSK $dsk"
-}
-
-# Detailed statistics on demand; do not enumerate directories in the prompt.
+# Native, on-demand system information. No counters or caches in the prompt.
 sysinfo() {
-  local _reserve_line
-  _reserve_sample
-  _reserve_disk_sample
-  _directory_info
-  _reserve_render
-  # Convert Bash prompt escapes into ordinary ANSI output.
-  _reserve_line=${_reserve_line//\\[/}
-  _reserve_line=${_reserve_line//\\]/}
-  printf '%b\n%s\n' "$_reserve_line" "$_dir_info"
-}
-
-# Bash has no wcwidth builtin. Count UTF-8 bytes conservatively, except for
-# our fixed single-cell prompt glyphs. Return the estimate in REPLY.
-_cells() {
-  local value=$1
-  value=${value//…/.}; value=${value//≡/=}; value=${value//□/+}; value=${value//·/.}; value=${value//│/|}; value=${value//┃/|}; value=${value//✗/x}
-  local LC_ALL=C
-  REPLY=${#value}
-}
-
-_fit_text() {
-  local value=$1 budget=$2 style=${3:-middle} n left right piece REPLY
-  _cells "$value"
-  if (( REPLY <= budget )); then _fitted=$value; return 0; fi
-  _fitted=''
-  (( budget > 0 )) || return 0
-  _fitted='…'
-  n=$((budget-1)); (( n < ${#value} )) || n=$((${#value}-1))
-  while (( n > 0 )); do
-    if [[ $style == end ]]; then piece="${value:0:n}…"
-    else
-      left=$(((n+1)/2))
-      if [[ $style == path && $n -gt 2 ]]; then left=$((n*2/5)); fi
-      right=$((n-left))
-      piece="${value:0:left}…"
-      (( right )) && piece+=${value: -right}
-    fi
-    _cells "$piece"
-    if (( REPLY <= budget )); then _fitted=$piece; return 0; fi
-    (( n-- ))
-  done
-  return 0
-}
-
-_render_prompt() {
-  local width=${COLUMNS:-80} host=${HOSTNAME%%.*} value=$PWD budget REPLY _fitted
-  local fail_cells compact=0 first_cells
-  [[ $width =~ ^[0-9]+$ ]] || width=80
-  host=${host:-localhost}
-  host=${host//[[:cntrl:]]/?}
-  if [[ $value == "$HOME" ]]; then value='~'
-  elif [[ $value == "$HOME/"* ]]; then value="~/${value#"$HOME/"}"; fi
-  value=${value//[[:cntrl:]]/?}
-  _cells "$_exit_status"; fail_cells=$REPLY
-  if [[ ${TERM:-dumb} == dumb ]] || (( width < 20 || width < 17 + fail_cells )); then compact=1; fi
-  # Readline owns the live mode string on the final line. Hide it in tiny panes.
-  if [[ ${_prompt_compact:-0} != "$compact" ]]; then
-    if (( compact )); then bind 'set show-mode-in-prompt off' 2>/dev/null || :
-    else bind 'set show-mode-in-prompt on' 2>/dev/null || :; fi
-    _prompt_compact=$compact
+  uptime
+  df -h .
+  if command -v free >/dev/null 2>&1; then free -h
+  elif command -v vm_stat >/dev/null 2>&1; then vm_stat
   fi
-  if (( compact )); then PS1='\$ '; return 0; fi
-  # English month abbreviations without changing the interactive locale.
-  # Bash 3.2 (macOS) falls back to the standard date utility.
-  if (( BASH_VERSINFO[0] >= 4 )) && LC_ALL=C printf -v _prompt_time '%(%d %b %H:%M)T' -1 2>/dev/null; then
-    _prompt_time=${_prompt_time^^}
-  else
-    _prompt_time=$(LC_ALL=C date '+%d %b %H:%M' | LC_ALL=C tr '[:lower:]' '[:upper:]')
-  fi
-  # Keep the clock and failure visible even when the hostname does not fit.
-  _fit_text "$host" "$((width-20-fail_cells))"; _prompt_host=$_fitted
-  PS1='\[\e[1;34m\]┏━━ \[\e[0m\]'
-  PS1+='${_prompt_time}'
-  first_cells=$((16+fail_cells))
-  if [[ -n $_prompt_host ]]; then
-    PS1+=' \[\e[1;34m\]┃\[\e[0m\] ${_prompt_host}'
-    _cells "$_prompt_host"; (( first_cells += REPLY+3 ))
-  fi
-  # Resource warnings only. Reserve space for the failure marker on each row.
-  local spec metric reserve warn critical mark color separator=' \[\e[1;34m\]┃\[\e[0m\] '
-  for spec in "CPU:$_reserve_cpu:20:5" "MEM:$_reserve_mem:20:10" "DSK:$_reserve_dsk:15:5"; do
-    IFS=: read -r metric reserve warn critical <<< "$spec"
-    [[ $reserve =~ ^[0-9]+$ ]] && (( reserve < warn )) || continue
-    if (( reserve < critical )); then mark=▲; color=31
-    else mark=△; color=33; fi
-    if (( first_cells + 3 + 5 < width )); then
-      PS1+="$separator"; (( first_cells += 8 ))
-    else
-      PS1+='\n\[\e[1;34m\]┣━━ \[\e[0m\]'
-      first_cells=$((4+5+fail_cells))
-    fi
-    PS1+="\[\e[1;${color}m\]$mark $metric\[\e[0m\]"
-    separator=' \[\e[90m\]│\[\e[0m\] '
-  done
-  PS1+='\[\e[31m\]${_exit_status}\[\e[0m\]\n'
-  budget=$((width-5)); (( budget > 40 )) && budget=40
-  _fit_text "$value" "$budget" path; _prompt_path=$_fitted
-  PS1+='\[\e[1;34m\]┣━━ \[\e[0;36m\]${_prompt_path}\[\e[0m\]\n'
-  # The final line begins with Readline's Vi-mode rail, not a right prompt.
-  PS1+='❯ '
 }
 
+# Keep history synchronized and report only failed commands.
+shopt -u promptvars
 _prompt() {
-  local rc=$? status=''
+  local rc=$? exit_info=''
   history -a; history -n
-  _reserve_sample
-  _reserve_disk_sample
-  (( rc )) && status=" ✗ $rc"
-  _exit_status=$status
-  _render_prompt
+  (( rc )) && exit_info=" [$rc]"
+  PS1="\u@\h \w$exit_info\n\\\$ "
   return "$rc"
 }
 PROMPT_COMMAND=_prompt
-
-# Keep arrowless editing available after optional fzf setup.
-bind -m vi-insert '"\C-f": forward-char'
-bind -m vi-insert '"\C-b": backward-char'
-bind -m vi-insert '"\C-p": history-search-backward'
-bind -m vi-insert '"\C-n": history-search-forward'
-bind -m vi-insert '"\C-r": reverse-search-history'
-bind -m vi-insert '"\C-a": beginning-of-line'
-bind -m vi-insert '"\C-e": end-of-line'
-bind -m vi-insert '"\C-@": menu-complete'
-bind -m vi-insert '"\e[Z": menu-complete-backward'

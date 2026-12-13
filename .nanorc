@@ -1,0 +1,30 @@
+# GNU nano 6.4+; use e to load only this file (no syntax includes).
+set linenumbers
+set autoindent
+set tabsize 4
+set softwrap
+set minibar
+set indicator
+set constantshow
+set positionlog
+set multibuffer
+set zap
+unset breaklonglines
+# Keep help visible until the shortcuts become familiar.
+# set nohelp
+
+# Arrowless editing: preserve shell navigation muscle memory.
+bind ^A home main
+bind ^E end main
+bind ^B left main
+bind ^F right main
+bind ^P up main
+bind ^N down main
+bind M-B prevword main
+bind M-F nextword main
+# Explicit classic operations, not modern GUI bindings.
+bind ^X exit main
+bind ^O writeout main
+bind ^K cut main
+bind ^U paste main
+bind ^W whereis main

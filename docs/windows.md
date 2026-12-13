@@ -1,7 +1,7 @@
 # PowerShell 7 on Windows
 
-Set up the same PowerShell profile used on Linux and macOS: Vi editing, history
-suggestions, native completion, a directory-aware prompt and everyday helpers.
+Set up the same PowerShell profile used on Linux and macOS: native Emacs editing,
+native completion, a simple prompt and everyday helpers.
 No WSL, Oh My Posh, plugin manager or GNU utilities are required.
 
 ## 1. Install PowerShell and Git
@@ -42,7 +42,7 @@ git clone --bare https://github.com/tiendu/dotfiles.git "$HOME/.dotfiles"
 Once cloning succeeds:
 
 ```powershell
-git --git-dir="$HOME/.dotfiles" --work-tree="$HOME" checkout main
+git --git-dir="$HOME/.dotfiles" --work-tree="$HOME" checkout minimal
 ```
 
 If checkout reports conflicts, back up the listed files and retry. Do not use
@@ -82,8 +82,7 @@ that you still need after confirming the new profile works.
 ```
 
 The loader keeps the real profile under Git management. It does not load the
-Unix Bash, Zsh or editor configurations into Windows applications. For example,
-Neovim normally looks for its Windows configuration under `$env:LOCALAPPDATA\nvim`.
+Unix Bash or Zsh configurations into Windows applications. Install GNU nano separately; `e` reads the tracked nanorc when GNU nano is available.
 
 `$PROFILE` is the current user's profile for the current host. If using a
 separate host such as the VS Code PowerShell extension, check its `$PROFILE`
@@ -122,7 +121,6 @@ Install only the tools you actually use. The profile works without them.
 | Tool | WinGet package ID |
 | --- | --- |
 | Windows Terminal | `Microsoft.WindowsTerminal` |
-| Neovim | `Neovim.Neovim` |
 | fd | `sharkdp.fd` |
 | ripgrep | `BurntSushi.ripgrep.MSVC` |
 | fzf | `junegunn.fzf` |
@@ -135,7 +133,6 @@ For example:
 
 ```powershell
 winget install --id sharkdp.fd -e
-winget install --id Neovim.Neovim -e
 ```
 
 Reopen PowerShell after installation. Use `winget search` if a package is not
@@ -147,19 +144,17 @@ there is no need to install GNU find for the native PowerShell file helpers.
 
 | Shortcut | Action |
 | --- | --- |
-| `jk` | Leave Vi insert mode |
 | Ctrl+R | Search history |
 | Ctrl+A / Ctrl+E | Beginning / end of line |
-| Ctrl+B / Ctrl+F | Move backward / forward (or accept history prediction) |
+| Ctrl+B / Ctrl+F | Move backward / forward |
 | Ctrl+P / Ctrl+N | Navigate history |
-| Tab / Shift+Tab | Menu completion / previous candidate |
-| Alt+E | Edit command using an external editor, if supported |
+| Tab / Shift+Tab | Native completion (behavior depends on PSReadLine) |
 
 Use `Get-PSReadLineKeyHandler -Bound` to inspect the actual bindings.
 
 Search current-session history with `h`, or filter by a literal,
 case-insensitive substring using `h docker` or `h 'git commit'`. Results
-contain unique commands, newest first, with their original IDs. Use `r 123`
+contain unique commands, oldest first, with their original IDs. Use `r 123`
 (`Invoke-History 123`) to rerun an entry. Use Ctrl+R for persistent PSReadLine
 history from earlier sessions. `h` lookups are omitted from the view;
 `Get-History` still provides native history.
@@ -197,7 +192,7 @@ Inspect local changes before updating the entire dotfiles checkout:
 
 ```powershell
 config status
-config pull --ff-only origin main
+config pull --ff-only origin minimal
 ```
 
 Restart PowerShell after a successful update. If Git reports conflicts or
