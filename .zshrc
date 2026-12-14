@@ -267,9 +267,9 @@ sysinfo() {
 # Native prompt expansion. No polling, width calculations or prompt repaint.
 unsetopt PROMPT_SUBST
 if [[ ${DOTFILES_PLAIN:-0} == 1 || ${TERM:-dumb} == dumb || -n ${NO_COLOR:-} ]]; then
-  PROMPT='# %D{%H:%M} | %n@%m | %~%(?.. [%?])'$'\n'
+  PROMPT=$'\n''# %D{%H:%M} | %n@%m | %~%(?.. [%?])'$'\n'
 else
-  PROMPT='# %F{8}%D{%H:%M} | %f%n@%m %F{8}| %F{cyan}%~%f%(?.. %F{red}[%?]%f)'$'\n'
+  PROMPT=$'\n''# %F{8}%D{%H:%M} | %f%n@%m %F{8}| %F{cyan}%~%f%(?.. %F{red}[%?]%f)'$'\n'
 fi
 
 if [[ ${DOTFILES_PLAIN:-0} != 1 ]]; then

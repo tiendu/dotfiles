@@ -239,16 +239,16 @@ function global:prompt {
     $p = $executionContext.SessionState.Path.CurrentLocation.Path -replace '[\x00-\x1f\x7f]', '?'
     $meta = "$(Get-Date -Format HH:mm) | $([Environment]::UserName)@$([Environment]::MachineName) | "
     if ($env:DOTFILES_PLAIN -eq '1' -or $env:NO_COLOR -or $env:TERM -eq 'dumb' -or $Host.Name -ne 'ConsoleHost' -or [Console]::IsOutputRedirected) {
-        "# $meta$p$mark`n"
+        "`n# $meta$p$mark`n"
     } else {
-        "# $meta$($PSStyle.Foreground.Cyan)$p$($PSStyle.Reset)$($PSStyle.Foreground.Red)$mark$($PSStyle.Reset)`n"
+        "`n# $meta$($PSStyle.Foreground.Cyan)$p$($PSStyle.Reset)$($PSStyle.Foreground.Red)$mark$($PSStyle.Reset)`n"
     }
 }
 
 if ($Host.Name -eq 'ConsoleHost' -and -not [Console]::IsInputRedirected -and
     (Get-Module -ListAvailable -Name PSReadLine)) {
     Import-Module PSReadLine
-    Set-PSReadLineOption -EditMode Vi -ExtraPromptLineCount 1 -HistorySaveStyle SaveIncrementally -HistoryNoDuplicates -MaximumHistoryCount 10000
+    Set-PSReadLineOption -EditMode Vi -ExtraPromptLineCount 2 -HistorySaveStyle SaveIncrementally -HistoryNoDuplicates -MaximumHistoryCount 10000
     if ($env:DOTFILES_PLAIN -ne '1') {
         if ($Host.UI.SupportsVirtualTerminal -and $env:TERM -ne 'dumb' -and -not [Console]::IsOutputRedirected) {
             Set-PSReadLineOption -ViModeIndicator Script -ViModeChangeHandler {

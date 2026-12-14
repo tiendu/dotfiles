@@ -79,7 +79,7 @@ if command -v bash >/dev/null 2>&1; then
     run 'Bash startup, Vi, Git, helpers and prompt' bash --noprofile --rcfile "$root/.bashrc" -ic '
         set -o | grep -Eq "^vi[[:space:]]+on$" || exit 1
         false; _prompt; rc=$?
-        [[ $rc == 1 && $PS1 == "# "*"[1]"*"\n" ]] || exit 1
+        [[ $rc == 1 && $PS1 == "\n# "*"[1]"*"\n" ]] || exit 1
         [[ $PS1 != *"\e["* ]] || exit 1
         . "$SMOKE_WORK/check-shell"
     '
@@ -90,6 +90,7 @@ if command -v zsh >/dev/null 2>&1; then
         source "$1" || exit 1
         bindkey -lL main | grep -q viins || exit 1
         false; print -P -- "$PROMPT" > "$SMOKE_WORK/prompt"
+        [[ -z $(head -n 1 "$SMOKE_WORK/prompt") ]] || exit 1
         grep -Eq "^# .*\[1\]$" "$SMOKE_WORK/prompt" || exit 1
         [[ $PROMPT != *%F* ]] || exit 1
         source "$SMOKE_WORK/check-shell"

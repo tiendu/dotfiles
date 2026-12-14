@@ -37,7 +37,8 @@ Without them, native editing, completion and history still work. No plugin
 manager or automatic downloads. Miniforge's bin directory is retained if it
 exists; Homebrew GNU replacements are no longer automatically added to PATH.
 
-The two-line prompt uses time, user/host, path and a failure indicator:
+A blank line separates commands from the next two-line prompt, which shows
+time, user/host, path and a failure indicator:
 
 ```sh
 # 23:39 | user@host | ~/dev/project

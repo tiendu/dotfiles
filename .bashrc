@@ -251,10 +251,10 @@ _prompt() {
   history -a; history -n
   if [[ ${DOTFILES_PLAIN:-0} == 1 || ${TERM:-dumb} == dumb || -n ${NO_COLOR:-} ]]; then
     (( rc )) && exit_info=" [$rc]"
-    PS1="# \A | \u@\h | \w$exit_info\n"
+    PS1="\n# \A | \u@\h | \w$exit_info\n"
   else
     (( rc )) && exit_info=" \[\e[31m\][$rc]\[\e[0m\]"
-    PS1="# \[\e[90m\]\A | \[\e[0m\]\u@\h \[\e[90m\]| \[\e[36m\]\w\[\e[0m\]$exit_info\n"
+    PS1="\n# \[\e[90m\]\A | \[\e[0m\]\u@\h \[\e[90m\]| \[\e[36m\]\w\[\e[0m\]$exit_info\n"
   fi
   return "$rc"
 }
