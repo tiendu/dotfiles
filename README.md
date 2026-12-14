@@ -65,7 +65,7 @@ The shell no longer adds Miniforge or Homebrew GNU-tool directories automaticall
 configure those separately if your work needs them.
 
 Ghostty keeps its theme, font, padding and left Option as Meta, with a static cursor.
-tmux 3.2+ uses native Vi copy mode and the default Ctrl+B prefix.
+tmux 3.2+ uses native Vi copy mode and the Ctrl+A prefix.
 Prefix `o` cycles panes; prefix `q` then a displayed pane number selects it.
 Prefix `[` enters copy mode; `h j k l` moves; Space selects; Enter copies;
 prefix `]` pastes. Start a fresh tmux server to discard the old key tables.
