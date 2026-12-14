@@ -79,7 +79,7 @@ editing mappings. If migrating from minimal, remove/back up a leftover
 `init.vim` before using `init.lua`; Neovim must not load both startup files.
 
 Ghostty retains its theme, font, transparency and animated shader. tmux retains
-its workstation features: Ctrl+B prefix, hjkl pane navigation, HJKL resizing,
+its workstation features: Ctrl+A prefix, hjkl pane navigation, HJKL resizing,
 Ctrl+G popup, Space session picker, Vi copy mode and OSC 52, pane borders, and
 red synchronized-pane warning. Start a fresh server to discard old mappings.
 Native tmux commands and scrollback remain available. Requires tmux 3.2+.
