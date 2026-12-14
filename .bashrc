@@ -239,7 +239,7 @@ if [[ ${DOTFILES_PLAIN:-0} != 1 ]]; then
 fi
 # No printable mode marker; let Readline change cursor shape where supported.
 if [[ ${TERM:-dumb} != dumb && ${DOTFILES_PLAIN:-0} != 1 ]]; then
-  bind 'set vi-ins-mode-string "\1\e[6 q\2"' 2>/dev/null || :
+  bind 'set vi-ins-mode-string "\1\e[1 q\2"' 2>/dev/null || :
   bind 'set vi-cmd-mode-string "\1\e[2 q\2"' 2>/dev/null || :
   bind 'set show-mode-in-prompt on' 2>/dev/null || :
 fi

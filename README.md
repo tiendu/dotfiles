@@ -46,7 +46,9 @@ git status -sb
 
 The input line has no printable prompt prefix, so both lines can be copied.
 Bash/Zsh show failed exit codes; PowerShell uses `[!]`. Supported terminals
-use cursor shape for Vi mode. `NO_COLOR=1` disables prompt colors. No resource
+use a blinking block in Insert mode and a steady block in Normal mode.
+Vim/Neovim follow the same convention where supported. Other terminals retain
+native cursor behavior. `NO_COLOR=1` disables prompt colors. No resource
 sampling, directory enumeration, custom width calculations or background jobs
 in the prompt. Run `sysinfo` for native system information on demand.
 

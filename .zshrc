@@ -289,7 +289,7 @@ if [[ ${DOTFILES_PLAIN:-0} != 1 ]]; then
     _dotfiles_cursor() {
       case $KEYMAP in
         vicmd|visual|viopp) printf '\e[2 q' ;;
-        *) printf '\e[6 q' ;;
+        *) printf '\e[1 q' ;;
       esac
     }
     _dotfiles_cursor_reset() { printf '\e[2 q'; }

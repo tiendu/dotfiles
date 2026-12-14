@@ -9,6 +9,14 @@ set wildmenu hidden showcmd ruler mouse=a
 set list listchars=tab:▸\ ,trail:·,extends:>,precedes:<,eol:↴
 set laststatus=2 statusline=%f\ %m%r%=%y\ %l/%L:%c
 if exists('+termguicolors') | set termguicolors | endif
+" Blink while typing; steady block in Normal/Visual mode.
+if has('nvim') || has('gui_running')
+  set guicursor=a:block-blinkon0,i-ci-r-cr:block-blinkwait300-blinkon500-blinkoff500
+elseif exists('+t_SI') && exists('+t_EI') && $TERM =~# '^\(xterm\|screen\|tmux\)'
+  let &t_SI = "\e[1 q"
+  let &t_EI = "\e[2 q"
+  if exists('+t_SR') | let &t_SR = "\e[1 q" | endif
+endif
 if has('clipboard') | set clipboard=unnamedplus | endif
 if executable('rg')
   set grepprg=rg\ --vimgrep\ --smart-case

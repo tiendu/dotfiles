@@ -250,7 +250,15 @@ if ($Host.Name -eq 'ConsoleHost' -and -not [Console]::IsInputRedirected -and
     Import-Module PSReadLine
     Set-PSReadLineOption -EditMode Vi -ExtraPromptLineCount 1 -HistorySaveStyle SaveIncrementally -HistoryNoDuplicates -MaximumHistoryCount 10000
     if ($env:DOTFILES_PLAIN -ne '1') {
-        Set-PSReadLineOption -ViModeIndicator Cursor
+        if ($Host.UI.SupportsVirtualTerminal -and $env:TERM -ne 'dumb' -and -not [Console]::IsOutputRedirected) {
+            Set-PSReadLineOption -ViModeIndicator Script -ViModeChangeHandler {
+                if ($args[0] -eq 'Command') { Write-Host -NoNewline "`e[2 q" }
+                else { Write-Host -NoNewline "`e[1 q" }
+            }
+            Write-Host -NoNewline "`e[1 q"
+        } else {
+            Set-PSReadLineOption -ViModeIndicator Cursor
+        }
         Set-PSReadLineKeyHandler -Chord Tab -Function MenuComplete -ViMode Insert
     }
     if ((Get-Module PSReadLine).Version -ge [version]'2.1.0') {
