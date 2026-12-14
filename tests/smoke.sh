@@ -102,7 +102,7 @@ if command -v nvim >/dev/null 2>&1; then
 else skip Neovim; fi
 if command -v tmux >/dev/null 2>&1; then
     run 'tmux startup' tmux -S "$socket" -f "$root/.tmux.conf" new-session -d -s smoke 'sleep 60'
-    [ "$(tmux -S "$socket" show-options -gqv prefix)" = C-b ]
+    [ "$(tmux -S "$socket" show-options -gqv prefix)" = C-a ]
     [ "$(tmux -S "$socket" show-window-options -gqv mode-keys)" = vi ]
     [ "$(tmux -S "$socket" show-options -gqv status-keys)" = vi ]
     pass 'tmux native Vi and prefix'
