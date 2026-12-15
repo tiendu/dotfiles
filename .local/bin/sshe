@@ -12,7 +12,7 @@ if [[ $# == 1 && ( $1 == -h || $1 == --help ) ]]; then usage; exit 0; fi
 # multiplexing and background mode, even if enabled in SSH configuration.
 common=(-o ControlMaster=no -o ControlPath=none -o ControlPersist=no
   -o ForkAfterAuthentication=no -o RemoteCommand=none -o ClearAllForwardings=yes
-  -o PermitLocalCommand=no -o StdinNull=no -o SessionType=default)
+  -o PermitLocalCommand=no -o StdinNull=no)
 ssh_opts=() scp_opts=() agent=no
 while (( $# > 1 )); do
   case $1 in
@@ -136,7 +136,8 @@ bash --noprofile --rcfile "$SSHE_DIR/.bashrc" -i
 REMOTE
 )
 # The fixed script above contains no single quotes; the generated name is alphanumeric.
-if ssh "${common[@]}" -o "ForwardAgent=$agent" "${ssh_opts[@]}" -t "$host" "bash -c '$remote_script' bash '$name'"; then
+# SessionType is SSH-only: SCP requests the SFTP subsystem itself.
+if ssh "${common[@]}" -o SessionType=default -o "ForwardAgent=$agent" "${ssh_opts[@]}" -t "$host" "bash -c '$remote_script' bash '$name'"; then
   exit 0
 else
   rc=$?
