@@ -24,9 +24,9 @@ shells must source `.bashrc`. See [Windows setup](docs/windows.md).
 
 The optional tools are `eza`, `zoxide`, `fzf` (0.48+ shell integration), `fd`,
 `ripgrep`, `bat`, `jq`, Neovim and tmux. Install the tools independently.
-Bash/Zsh use eza for `ls`, `ll`, `la`, `tree` when present; `command ls` always
-invokes the native tool. Without eza, `ls`, `ll`, `la` use native listing and
-`tree` is available only if installed separately. PowerShell retains its
+`ls` remains native in every shell. Bash/Zsh use eza for `ll`, `la`, `tree`
+when present; otherwise `ll` and `la` use `ls -lh` and `ls -lah`, and `tree`
+is available only if installed separately. PowerShell retains its
 object-producing `ls`; `ll`/`la` use eza when present. zoxide provides `z`;
 without it, use `cd`. fzf enables its native file/directory bindings on Bash/Zsh
 while Ctrl+R retains native history search in insert mode. On PowerShell fzf
@@ -115,6 +115,9 @@ instead. Other global configuration and personal aliases are untouched. Start
 fresh shells so the removed shell aliases and functions are no longer loaded.
 Use `rm -i`, `cp -i` or `mv -i` explicitly when confirmation is needed; the
 shell configuration no longer aliases these commands.
+`c source destination` copies files or directories: Bash/Zsh use `cp -Ri`
+(recursive, prompt before overwriting); PowerShell uses `Copy-Item -Recurse
+-Confirm` and may prompt even for new files. Native copy commands are unchanged.
 
 Optionally enable the separate defaults file, once, after reviewing it:
 
@@ -159,23 +162,52 @@ behavior still needs a manual check on each platform.
   for persistent PSReadLine history. The helper does not rewrite history;
   `h` lookups themselves are omitted from the view. Native
   `history`/`Get-History` remain available; IDs can change or expire.
-- `ffile [pattern] [root]` and `fdir [pattern] [root]`: list matching file and
+- `f file [pattern] [root]` and `f dir [pattern] [root]`: list matching file and
   directory paths, one per line. Search the current directory by default;
-  use `ffile nginx /etc`, `fdir config`, or `ffile "" /etc` to list all files there.
+  use `f file nginx /etc`, `f dir config`, or `f file "" /etc` to list all files there.
   Matching is a case-insensitive literal substring of the entry name. Hidden
   and ignored entries are included except `.git`; symlinks are not followed.
   Prefer `fd` or Debian/Ubuntu's `fdfind`, then native `find` on Unix or
   PowerShell filesystem traversal. No editor, directory change or fzf needed.
   Output is intended for ordinary filenames (embedded newlines are ambiguous).
-- `ftext pattern [root]`: recursively search file contents for a nonempty,
+- `f txt pattern [root]`: recursively search file contents for a nonempty,
   case-insensitive literal string, with filenames and line numbers. Defaults to
-  the current directory; use `ftext "connection refused" /var/log` or `ftext TODO`.
+  the current directory; use `f txt "connection refused" /var/log` or `f txt TODO`.
   Hidden and ignored files are included; `.git` entries below the root are
   excluded. Prefer `rg`, then `grep` on Unix or native `Select-String` in
   PowerShell. Binary detection and output colors depend on the backend; the
   PowerShell fallback skips files with NUL bytes in the first 8 KiB.
   PowerShell's native `ft` (Format-Table) alias is left intact.
   Use `grep` or `rg` directly for regular expressions, pipes and advanced flags.
+- `l [root]`: list visible immediate entries; `l all [root]` includes hidden
+  entries. `l dir [root]` and `l file [root]` list visible immediate directories
+  and regular files respectively, excluding symlinks/reparse points. No recursion
+  in these listing modes. `l size [root]` measures each immediate entry (including
+  hidden ones), sorted largest first. Directory sizes include descendants. Unix
+  reports allocated disk space (KiB-based units); PowerShell reports logical
+  file bytes (and does not count reparse-point targets). Size measurement can be
+  slow in large trees. All modes default to the current directory; use `l ./dir`
+  for a directory literally named `dir`. PowerShell retains native filesystem
+  objects for listing, and size/name objects for sizes. Text output on Unix
+  assumes ordinary filenames without embedded newlines.
+  On Unix terminals, `l size` aligns its size and name columns; redirected or
+  piped output remains tab-separated without a header. `l dir` and `l file`
+  use native `column` for terminal display when installed, otherwise one entry
+  per line; piped and redirected output always remains one entry per line.
+  PowerShell uses its native object display. `ports`, `sysinfo` and `h` retain
+  their existing native tables or ID/command alignment. No formatting dependency
+  is required. `f` replaces the old standalone search helpers; start a fresh
+  shell after updating.
+- `gr pattern [file ...]`: case-insensitive regex filter for pipelines and files.
+  For example, `ps aux | gr python` or `gr -v error log.txt`.
+  Prefer `rg -i`, falling back to `grep -Ei --color=auto` (extended regex).
+  `gr` never tabulates matches; Unix filtering preserves native exit status
+  and whitespace (native terminal coloring may apply).
+  Native flags are forwarded; rg and grep flags/regex syntax are not identical.
+  On PowerShell without either executable, `gr pattern` filters piped text via
+  `Select-String`, or `gr pattern file ...` searches files; Unix flags are not
+  supported in this fallback. For formatted objects, use `Out-String -Stream`
+  before `gr` if needed. Use native `grep` or `rg` for exact backend behavior.
 - `bak file`: copy one regular file alongside the original using the suffix
   `.YYYYMMDD-HHMMSS.bak`. Preserve file metadata where supported. Reject
   directories and symlinks; refuse to overwrite a backup with the same timestamp.

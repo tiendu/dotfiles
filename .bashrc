@@ -18,6 +18,14 @@ export EDITOR VISUAL="$EDITOR"
 export LESS='-iMQRFX'
 unalias e 2>/dev/null || :
 e() { command "$EDITOR" "$@"; }
+# Copy files or directories; ask before overwriting.
+alias c='command cp -Ri'
+# Filter text case-insensitively with available native tooling.
+if command -v rg >/dev/null 2>&1; then
+  alias gr='command rg -i'
+else
+  alias gr='command grep -Ei --color=auto'
+fi
 
 HISTSIZE=10000
 HISTFILESIZE=20000
@@ -140,19 +148,66 @@ if ! command -v watch >/dev/null 2>&1; then
   )
 fi
 
-# Workstation enhancements: no mandatory dependencies.
+# Keep ls native; only convenience aliases opt into eza.
+unalias ls f l 2>/dev/null || :
 if [[ ${DOTFILES_PLAIN:-0} != 1 ]] && command -v eza >/dev/null 2>&1; then
-  alias ls='eza' ll='eza -l' la='eza -la' tree='eza --tree --level=3'
+  alias ll='eza -l' la='eza -la' tree='eza --tree --level=3'
 else
-  alias ll='ls -l' la='ls -la'
+  alias ll='ls -lh' la='ls -lah'
 fi
+
+# List immediate entries only; size includes hidden entries and allocated space.
+l() (
+  set -o pipefail
+  local mode=list root pretty=0
+  [[ -t 1 ]] && pretty=1
+  case ${1-} in
+    dir|file|all|size) mode=$1; shift ;;
+  esac
+  if (( $# > 1 )); then
+    printf 'usage: l [dir|file|all|size] [root]\n' >&2
+    return 2
+  fi
+  root=${1:-.}
+  [[ $root == /* ]] || root=./$root
+  builtin cd -- "$root" >/dev/null || return 1
+  case $mode in
+    list) command ls ;;
+    all) command ls -A ;;
+    dir|file)
+      local kind=f
+      [[ $mode == dir ]] && kind=d
+      command find . -mindepth 1 -maxdepth 1 ! -name '.*' -type "$kind" -print |
+        sed 's|^\./||' | LC_ALL=C sort | {
+          if [[ $pretty == 1 ]] && command -v column >/dev/null 2>&1; then
+            command column
+          else
+            command cat
+          fi
+        } ;;
+    size)
+      command find . -mindepth 1 -maxdepth 1 -exec du -sk -l {} + |
+        sort -nr | LC_ALL=C awk -v pretty="$pretty" '
+          BEGIN { split("K M G T P", units, " ") }
+          {
+            n = $1; i = 1
+            while (n >= 1024 && i < 5) { n /= 1024; i++ }
+            sub(/^[0-9]+[[:space:]]+\.\//, "")
+            size = (n == int(n) ? sprintf("%.0f", n) : sprintf("%.1f", n)) units[i]
+            if (pretty) {
+              if (NR == 1) printf "%8s  %s\n", "SIZE", "NAME"
+              printf "%8s  %s\n", size, $0
+            } else printf "%s\t%s\n", size, $0
+          }' ;;
+  esac
+)
 # List matching paths; optional fd/fdfind only accelerates discovery.
 _find_paths() (
   set -o pipefail
   local kind=$1 pattern root finder=''
   shift
   if (( $# > 2 )); then
-    printf 'usage: %s [pattern] [root]\n' "$([[ $kind == f ]] && printf ffile || printf fdir)" >&2
+    printf 'usage: f %s [pattern] [root]\n' "$([[ $kind == f ]] && printf file || printf dir)" >&2
     return 2
   fi
   pattern=${1:-}
@@ -168,13 +223,11 @@ _find_paths() (
     command find "$root" -mindepth 1 -name .git -prune -o -type "$kind" -iname "*$pattern*" -print
   fi
 )
-ffile() { _find_paths f "$@"; }
-fdir() { _find_paths d "$@"; }
 
 # Search literal text; prefer ripgrep, otherwise use native grep.
-ftext() {
+_find_text() {
   if (( $# < 1 || $# > 2 )) || [[ -z $1 || $1 == *$'\n'* ]]; then
-    printf 'usage: ftext pattern [root] (nonempty, single-line pattern)\n' >&2
+    printf 'usage: f txt pattern [root] (nonempty, single-line pattern)\n' >&2
     return 2
   fi
   local pattern=$1 root=${2:-.}
@@ -185,6 +238,18 @@ ftext() {
     command grep -rinHIF --exclude-dir=.git --exclude=.git \
       --color=auto -- "$pattern" "$root"
   fi
+}
+
+# Find recursively by entry name or literal text.
+f() {
+  local mode=${1-}
+  if (( $# )); then shift; fi
+  case $mode in
+    file) _find_paths f "$@" ;;
+    dir) _find_paths d "$@" ;;
+    txt) _find_text "$@" ;;
+    *) printf 'usage: f file|dir [pattern] [root]\n       f txt pattern [root]\n' >&2; return 2 ;;
+  esac
 }
 
 bak() (

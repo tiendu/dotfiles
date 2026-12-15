@@ -39,16 +39,20 @@ cp "$root/.config/nvim/init.lua" "$HOME/.config/nvim/init.lua"
 cd "$work/repo"
 git init -q
 git -c user.name=Smoke -c user.email=smoke@example.invalid -c commit.gpgsign=false commit --allow-empty -qm initial
-mkdir sample
+mkdir -p sample/empty "sample/dir space" sample/.hidden-dir
 printf 'needle\n' > sample/example.txt
+printf 'needle\n' > 'sample/file space.txt'
+printf 'hidden\n' > sample/.hidden
+printf 'nested\n' > sample/empty/nested.txt
+if ln -s example.txt sample/link.txt 2>/dev/null && [ ! -L sample/link.txt ]; then rm -f sample/link.txt; fi
 export SMOKE_WORK="$work"
 # The same tests run in Bash and Zsh after the actual rc file has been loaded.
 cat > "$work/check-shell" <<'CHECK'
 set -e
-for name in g gs gb gl e ffile fdir ftext bak h watch ports sysinfo config clipcopy clippaste; do
+for name in g gs gb gl e f l c gr bak h watch ports sysinfo config clipcopy clippaste; do
     type "$name" >/dev/null
 done
-for name in ga gc gp gf gd gds gxi ff ft; do
+for name in ga gc gp gf gd gds gxi ff ft ffile fdir ftext; do
     if type "$name" >/dev/null 2>&1; then
         # An unrelated executable with the same name is not a shell alias.
         if alias "$name" >/dev/null 2>&1 || typeset -f "$name" >/dev/null 2>&1; then
@@ -57,7 +61,7 @@ for name in ga gc gp gf gd gds gxi ff ft; do
         fi
     fi
 done
-for name in rm cp mv; do
+for name in rm cp mv ls; do
     if alias "$name" >/dev/null 2>&1; then exit 1; fi
 done
 for candidate in nvim vim vi; do
@@ -68,11 +72,40 @@ g --version >/dev/null
 [ "$(gb)" = "$(git branch --show-current)" ]
 gs | grep -q '^## '
 gl | grep -q 'initial'
-ffile example | grep -q 'example.txt'
-fdir sample | grep -q 'sample'
-ftext needle sample | grep -q 'needle'
+f file example | grep -q 'example.txt'
+f dir sample | grep -q 'sample'
+f txt needle sample | grep -q 'needle'
+f file 'file space' sample | grep -q 'file space.txt'
+f file '' sample | grep -q '/.hidden$'
+f txt NEEDLE sample | grep -qi 'needle'
+[ "$(l dir sample)" = "$(printf 'dir space\nempty')" ]
+[ "$(l file sample)" = "$(printf 'example.txt\nfile space.txt')" ]
+[ -z "$(l dir sample/empty)" ]
+l sample | grep -q 'example.txt'
+if l sample | grep -q '\.hidden'; then exit 1; fi
+l all sample | grep -q '^\.hidden$'
+l size sample | grep -q '\.hidden$'
+[ "$(l size sample | wc -l | tr -d ' ')" = "$(command ls -A sample | wc -l | tr -d ' ')" ]
+# Invalid invocations fail instead of silently searching or listing everything.
+if f unknown >/dev/null 2>&1 || f txt >/dev/null 2>&1 || l dir sample extra >/dev/null 2>&1; then exit 1; fi
 bak sample/example.txt | grep -q '\.bak$'
 rm -f sample/*.bak
+# Copy both types with one shortcut; refuse an overwrite interactively.
+copy_test=$(mktemp -d "$SMOKE_WORK/copy.XXXXXX")
+c sample/example.txt "$copy_test/file"
+c sample "$copy_test/dir"
+cmp sample/example.txt "$copy_test/file"
+cmp sample/example.txt "$copy_test/dir/example.txt"
+printf 'keep me\n' > "$copy_test/file"
+printf 'n\n' | c sample/example.txt "$copy_test/file" || :
+[ "$(cat "$copy_test/file")" = 'keep me' ]
+[ "$(printf 'Alpha\nBETA\n' | gr alpha)" = Alpha ]
+[ "$(printf 'Alpha\nBETA\n' | gr -v alpha)" = BETA ]
+[ "$(printf 'Alpha\nBETA\nGamma\n' | gr 'alpha|beta')" = "$(printf 'Alpha\nBETA')" ]
+[ "$(printf '  Alpha   beta\n' | gr alpha)" = '  Alpha   beta' ]
+[ "$(l size sample | awk -F '\t' '$2 == "file space.txt" { print $2 }')" = 'file space.txt' ]
+[ "$(gr NEEDLE sample/example.txt)" = needle ]
+if printf 'Alpha\n' | gr absent >/dev/null; then exit 1; fi
 CHECK
 if command -v bash >/dev/null 2>&1; then
     run 'Bash syntax' bash -n "$root/.bashrc"
@@ -115,6 +148,9 @@ chmod +x "$HOME/.local/bin/eza" "$HOME/.local/bin/zoxide" "$HOME/.local/bin/fzf"
 cat > "$work/check-enhanced" <<'CHECK'
 set -e
 [ "$(ll)" = mock-eza ]
+[ "$(la)" = mock-eza ]
+if alias ls >/dev/null 2>&1; then exit 1; fi
+l file sample | grep -q "example.txt"
 [ "$(z)" = mock-zoxide ]
 [ "$DOTFILES_MOCK_FZF" = loaded ]
 CHECK
@@ -146,6 +182,31 @@ if command -v pwsh >/dev/null 2>&1; then
         $tokens = $null; $errors = $null
         [void][System.Management.Automation.Language.Parser]::ParseFile($env:SMOKE_PS_PROFILE, [ref]$tokens, [ref]$errors)
         if ($errors.Count) { $errors | Out-String | Write-Error; exit 1 }
+    '
+    # Load only these functions from the parsed profile; no terminal initialization.
+    run 'PowerShell find/list helpers' pwsh -NoLogo -NoProfile -NonInteractive -Command '
+        $ErrorActionPreference = "Stop"
+        $tokens = $null; $errors = $null
+        $ast = [System.Management.Automation.Language.Parser]::ParseFile($env:SMOKE_PS_PROFILE, [ref]$tokens, [ref]$errors)
+        $names = @("f", "l", "gr", "Find-DotfilePaths", "Find-DotfileText")
+        foreach ($node in $ast.FindAll({ param($n) $n -is [System.Management.Automation.Language.FunctionDefinitionAst] -and $n.Name -in $names }, $false)) {
+            . ([scriptblock]::Create($node.Extent.Text))
+        }
+        if (-not (f file example sample | Where-Object { $_ -match "example\.txt$" })) { throw "f file" }
+        if (-not (f dir "dir space" sample)) { throw "f dir" }
+        if (-not (f txt NEEDLE sample | Where-Object { $_ -match "needle" })) { throw "f txt" }
+        if ($IsWindows) {
+            foreach ($name in @(".hidden", ".hidden-dir")) {
+                $item = Get-Item -LiteralPath (Join-Path sample $name) -Force
+                $item.Attributes = $item.Attributes -bor [IO.FileAttributes]::Hidden
+            }
+        }
+        if (@(l dir sample).Count -ne 2) { throw "l dir" }
+        if (@(l file sample).Count -ne 2) { throw "l file" }
+        if (@(l all sample | Where-Object Name -eq ".hidden").Count -ne 1) { throw "l all" }
+        if (@(l size sample | Where-Object Name -eq ".hidden").Count -ne 1) { throw "l size" }
+        if ((Get-Alias ft).Definition -ne "Format-Table") { throw "native ft" }
+        if ((@("Alpha", "BETA") | gr alpha | Out-String).Trim() -ne "Alpha") { throw "gr filter" }
     '
 else skip PowerShell; fi
 run 'Git defaults syntax' git config --file "$root/.config/git/defaults.gitconfig" --list

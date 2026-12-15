@@ -13,6 +13,32 @@ function e {
     & $env:EDITOR @args
 }
 
+# Native recursive copy with confirmation; may also prompt for new files.
+function c { Copy-Item -Recurse -Confirm @args }
+
+# Prefer native regex filters. On stock PowerShell use Select-String.
+function gr {
+    $filter = Get-Command rg -CommandType Application -ErrorAction SilentlyContinue | Select-Object -First 1
+    $options = @('-i')
+    if (-not $filter) {
+        $filter = Get-Command grep -CommandType Application -ErrorAction SilentlyContinue | Select-Object -First 1
+        $options = @('-E', '-i', '--color=auto')
+    }
+    if ($filter) {
+        if ($MyInvocation.ExpectingInput) { $input | & $filter.Source @options @args }
+        else { & $filter.Source @options @args }
+        return
+    }
+    if ($args.Count -lt 1) { throw 'usage: gr pattern [file ...]' }
+    if ($MyInvocation.ExpectingInput) {
+        if ($args.Count -ne 1) { throw 'usage: text | gr pattern (Select-String fallback)' }
+        $input | Select-String -Pattern $args[0] | ForEach-Object { $_.Line }
+    } else {
+        if ($args.Count -lt 2) { throw 'usage: gr pattern file ... (Select-String fallback)' }
+        Select-String -Pattern $args[0] -LiteralPath ($args[1..($args.Count - 1)])
+    }
+}
+
 function config {
     & git --git-dir="$HOME/.dotfiles" --work-tree="$HOME" @args
 }
@@ -154,22 +180,21 @@ function Find-DotfilePaths {
     }
 }
 
-function ffile {
-    param([string]$Pattern = '', [string]$Root = '.')
-    if ($args.Count) { throw 'usage: ffile [pattern] [root]' }
-    Find-DotfilePaths f $Pattern $Root
+function f {
+    param([string]$Kind, [string]$Pattern = '', [string]$Root = '.')
+    if ($args.Count) { throw 'usage: f file|dir [pattern] [root]; f txt pattern [root]' }
+    switch -CaseSensitive ($Kind) {
+        file { Find-DotfilePaths f $Pattern $Root }
+        dir  { Find-DotfilePaths d $Pattern $Root }
+        txt  { Find-DotfileText $Pattern $Root }
+        default { throw 'usage: f file|dir [pattern] [root]; f txt pattern [root]' }
+    }
 }
 
-function fdir {
-    param([string]$Pattern = '', [string]$Root = '.')
-    if ($args.Count) { throw 'usage: fdir [pattern] [root]' }
-    Find-DotfilePaths d $Pattern $Root
-}
-
-function ftext {
+function Find-DotfileText {
     param([string]$Pattern, [string]$Root = '.')
     if (-not $Pattern -or $Pattern.Contains("`n") -or $args.Count) {
-        throw 'usage: ftext pattern [root] (nonempty, single-line pattern)'
+        throw 'usage: f txt pattern [root] (nonempty, single-line pattern)'
     }
     $rootItem = Get-Item -LiteralPath $Root -Force -ErrorAction Stop
     if (-not ($rootItem -is [IO.FileSystemInfo])) { throw 'Expected a filesystem path' }
@@ -213,6 +238,45 @@ function bak {
     $dest
 }
 
+
+# List immediate entries; preserve native PowerShell objects except for size views.
+function l {
+    param([string]$Kind, [string]$Root = '.')
+    if ($args.Count) { throw 'usage: l [dir|file|all|size] [root]' }
+    if ($Kind -cnotin @('dir', 'file', 'all', 'size')) {
+        if ($PSBoundParameters.ContainsKey('Root') -and $Kind) {
+            throw 'usage: l [dir|file|all|size] [root]'
+        }
+        if ($Kind) { $Root = $Kind }
+        $Kind = 'list'
+    }
+    $rootItem = Get-Item -LiteralPath $Root -Force -ErrorAction Stop
+    if (-not ($rootItem -is [IO.DirectoryInfo])) { throw 'Expected a filesystem directory' }
+    $rootPath = $rootItem.FullName
+    switch -CaseSensitive ($Kind) {
+        list { Get-ChildItem -LiteralPath $rootPath }
+        all  { Get-ChildItem -LiteralPath $rootPath -Force }
+        dir  { Get-ChildItem -LiteralPath $rootPath -Directory | Where-Object { -not ($_.Attributes -band [IO.FileAttributes]::ReparsePoint) } }
+        file { Get-ChildItem -LiteralPath $rootPath -File | Where-Object { -not ($_.Attributes -band [IO.FileAttributes]::ReparsePoint) } }
+        size {
+            Get-ChildItem -LiteralPath $rootPath -Force | ForEach-Object {
+                $item = $_
+                $bytes = if ($item.Attributes -band [IO.FileAttributes]::ReparsePoint) { 0 }
+                elseif ($item.PSIsContainer) {
+                    (Get-ChildItem -LiteralPath $item.FullName -Recurse -Force -File -ErrorAction Stop |
+                        Where-Object { -not ($_.Attributes -band [IO.FileAttributes]::ReparsePoint) } |
+                        Measure-Object -Property Length -Sum).Sum
+                } else { $item.Length }
+                $bytes = [long]$bytes
+                $value = [double]$bytes
+                $units = @('B', 'K', 'M', 'G', 'T', 'P')
+                $i = 0
+                while ($value -ge 1024 -and $i -lt ($units.Count - 1)) { $value /= 1024; $i++ }
+                [pscustomobject]@{ Size = ('{0:0.#}{1}' -f $value, $units[$i]); Name = $item.Name; Bytes = $bytes }
+            } | Sort-Object Bytes -Descending | Select-Object Size, Name
+        }
+    }
+}
 
 # Keep PowerShell's ls alias object-producing; only ll/la opt into eza.
 if ($env:DOTFILES_PLAIN -ne '1' -and (Get-Command eza -CommandType Application -ErrorAction SilentlyContinue)) {

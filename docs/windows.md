@@ -127,7 +127,7 @@ Close PowerShell and open `pwsh` normally (without `-NoProfile`). Confirm that
 the custom prompt appears and the helpers are available:
 
 ```powershell
-Get-Command config, mkcd, ffile, fdir, ftext, bak, ports, path_entries
+Get-Command config, mkcd, f, l, c, gr, bak, ports, path_entries
 config status
 ```
 
@@ -185,7 +185,7 @@ history across sessions. `h` lookups are omitted from the view;
 `Get-History` still provides native history.
 
 ```powershell
-ffile
+f file
 ports
 path_entries
 config status
@@ -194,16 +194,27 @@ config status
 The file helpers work without installing additional tools:
 
 ```powershell
-ffile readme
-fdir config
-ftext 'connection refused' $HOME
+f file readme
+f dir config
+f txt 'connection refused' $HOME
+l dir
+l file
+l all
+l size $HOME
+c settings.json settings-copy.json
+Get-Content settings.json | gr timeout
 bak settings.json
 ```
 
-`ffile` and `fdir` list matching paths; `ftext` searches file contents using a
+`f file` and `f dir` list matching paths; `f txt` searches file contents using a
 case-insensitive literal pattern and prints paths, line numbers and matching
 lines. It prefers ripgrep, falling back to native `Select-String` with a
 basic binary-file filter. The native `ft` (Format-Table) alias is left intact.
+`l` lists immediate entries, and `l size` summarizes logical file sizes,
+largest first. Listing modes preserve PowerShell objects and use native display.
+`c` uses recursive `Copy-Item` with confirmation. `gr` prefers `rg` or `grep`
+for case-insensitive regex filtering (extended regex with grep), or uses native `Select-String` for basic
+pattern matching when neither is installed.
 `bak` copies one existing file to a timestamped
 backup beside it. None of these helpers changes the current location.
 
