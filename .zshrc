@@ -244,7 +244,7 @@ clippaste() {
   command "${_clip_paste_cmd[@]}"
 }
 paste() { clippaste "$@"; }
-path_entries() { print -rl -- "${path[@]}"; }
+paths() { print -rl -- "${path[@]}"; }
 ports() {
   if (( $+commands[ss] )); then ss -lntup
   elif (( $+commands[lsof] )); then lsof -nP -iTCP -sTCP:LISTEN

@@ -49,10 +49,10 @@ export SMOKE_WORK="$work"
 # The same tests run in Bash and Zsh after the actual rc file has been loaded.
 cat > "$work/check-shell" <<'CHECK'
 set -e
-for name in g gs gb gl e f l c gr bak h watch ports sysinfo config clipcopy clippaste; do
+for name in g gs gb gl e f l c gr bak h watch paths ports sysinfo config clipcopy clippaste; do
     type "$name" >/dev/null
 done
-for name in ga gc gp gf gd gds gxi ff ft ffile fdir ftext; do
+for name in ga gc gp gf gd gds gxi ff ft ffile fdir ftext path_entries; do
     if type "$name" >/dev/null 2>&1; then
         # An unrelated executable with the same name is not a shell alias.
         if alias "$name" >/dev/null 2>&1 || typeset -f "$name" >/dev/null 2>&1; then
@@ -72,6 +72,7 @@ g --version >/dev/null
 [ "$(gb)" = "$(git branch --show-current)" ]
 gs | grep -q '^## '
 gl | grep -q 'initial'
+( PATH=/usr/bin:/bin; [ "$(paths)" = "$(printf '/usr/bin\n/bin\n')" ] )
 f file example | grep -q 'example.txt'
 f dir sample | grep -q 'sample'
 f txt needle sample | grep -q 'needle'
@@ -188,10 +189,11 @@ if command -v pwsh >/dev/null 2>&1; then
         $ErrorActionPreference = "Stop"
         $tokens = $null; $errors = $null
         $ast = [System.Management.Automation.Language.Parser]::ParseFile($env:SMOKE_PS_PROFILE, [ref]$tokens, [ref]$errors)
-        $names = @("f", "l", "gr", "Find-DotfilePaths", "Find-DotfileText")
+        $names = @("f", "l", "gr", "paths", "Find-DotfilePaths", "Find-DotfileText")
         foreach ($node in $ast.FindAll({ param($n) $n -is [System.Management.Automation.Language.FunctionDefinitionAst] -and $n.Name -in $names }, $false)) {
             . ([scriptblock]::Create($node.Extent.Text))
         }
+        if (((paths) -join "`n") -cne (($env:PATH -split [IO.Path]::PathSeparator) -join "`n")) { throw "paths" }
         if (-not (f file example sample | Where-Object { $_ -match "example\.txt$" })) { throw "f file" }
         if (-not (f dir "dir space" sample)) { throw "f dir" }
         if (-not (f txt NEEDLE sample | Where-Object { $_ -match "needle" })) { throw "f txt" }

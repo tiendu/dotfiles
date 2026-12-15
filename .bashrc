@@ -272,7 +272,7 @@ bak() (
   printf '%s\n' "$dest"
 )
 
-path_entries() { printf '%s\n' "$PATH" | tr ':' '\n'; }
+paths() { printf '%s\n' "$PATH" | tr ':' '\n'; }
 ports() {
   if command -v ss >/dev/null 2>&1; then ss -lntup
   elif command -v lsof >/dev/null 2>&1; then lsof -nP -iTCP -sTCP:LISTEN

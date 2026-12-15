@@ -127,7 +127,7 @@ Close PowerShell and open `pwsh` normally (without `-NoProfile`). Confirm that
 the custom prompt appears and the helpers are available:
 
 ```powershell
-Get-Command config, mkcd, f, l, c, gr, bak, ports, path_entries
+Get-Command config, mkcd, f, l, c, gr, bak, ports, paths
 config status
 ```
 
@@ -187,7 +187,7 @@ history across sessions. `h` lookups are omitted from the view;
 ```powershell
 f file
 ports
-path_entries
+paths
 config status
 ```
 

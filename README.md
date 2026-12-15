@@ -212,7 +212,8 @@ behavior still needs a manual check on each platform.
   `.YYYYMMDD-HHMMSS.bak`. Preserve file metadata where supported. Reject
   directories and symlinks; refuse to overwrite a backup with the same timestamp.
 - `..`, `...`, `....`, `.....`: move up one, two, three or four directory levels.
-- `mkcd`, `extract`, `watch`, `config`, `path_entries`, `ports`, `clipcopy`,
+- `paths`: show PATH entries, one per line (e.g. `paths | gr python`).
+- `mkcd`, `extract`, `watch`, `config`, `ports`, `clipcopy`,
   and `clippaste` are available across shells. Bash/Zsh also keep `copy` and
   `paste`; PowerShell retains its built-in `copy` alias. PowerShell uses native
   parameter syntax (e.g. `watch { Get-Process } -Interval 2`).

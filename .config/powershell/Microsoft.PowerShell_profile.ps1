@@ -127,7 +127,7 @@ function watch {
     }
 }
 
-function path_entries {
+function paths {
     $env:PATH -split [IO.Path]::PathSeparator
 }
 
