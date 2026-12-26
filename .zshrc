@@ -190,28 +190,47 @@ else
   alias ll='ls -lh' la='ls -lah'
 fi
 
-# List immediate entries only; size includes hidden entries and allocated space.
+# List immediate entries; size includes hidden entries and allocated space.
+_l_usage() {
+  printf '%s\n' 'usage: l [-a] [-d|-f|-s] [root]' \
+    '  -a  Include hidden entries' '  -d  Directories only' \
+    '  -f  Regular files only' '  -s  Sort by allocated size (including hidden)' \
+    '  -h  Show help'
+}
 l() (
   set -o pipefail
-  local mode=list root pretty=0
+  local mode=list root pretty=0 all=0 flags flag
+  local -a hidden=()
   [[ -t 1 ]] && pretty=1
-  case ${1-} in
-    dir|file|all|size) mode=$1; shift ;;
-  esac
-  if (( $# > 1 )); then
-    printf 'usage: l [dir|file|all|size] [root]\n' >&2
-    return 2
-  fi
+  while (( $# )); do
+    case $1 in
+      -h|--help) _l_usage; return 0 ;;
+      --) shift; break ;;
+      -?*)
+        flags=${1#-}
+        [[ $flags != *[!adfs]* ]] || { _l_usage >&2; return 2; }
+        while [[ -n $flags ]]; do
+          flag=${flags:0:1}; flags=${flags:1}
+          case $flag in
+            a) all=1 ;;
+            d|f|s)
+              [[ $mode == list || $mode == "$flag" ]] || { _l_usage >&2; return 2; }
+              mode=$flag ;;
+          esac
+        done ;;
+      *) break ;;
+    esac
+    shift
+  done
+  (( $# <= 1 )) || { _l_usage >&2; return 2; }
   root=${1:-.}
   [[ $root == /* ]] || root=./$root
   builtin cd -- "$root" >/dev/null || return 1
   case $mode in
-    list) command ls ;;
-    all) command ls -A ;;
-    dir|file)
-      local kind=f
-      [[ $mode == dir ]] && kind=d
-      command find . -mindepth 1 -maxdepth 1 ! -name '.*' -type "$kind" -print |
+    list) if (( all )); then command ls -A; else command ls; fi ;;
+    d|f)
+      (( all )) || hidden=('!' -name '.*')
+      command find . -mindepth 1 -maxdepth 1 "${hidden[@]}" -type "$mode" -print |
         sed 's|^\./||' | LC_ALL=C sort | {
           if [[ $pretty == 1 ]] && command -v column >/dev/null 2>&1; then
             command column
@@ -219,7 +238,7 @@ l() (
             command cat
           fi
         } ;;
-    size)
+    s)
       command find . -mindepth 1 -maxdepth 1 -exec du -sk -l {} + |
         sort -nr | LC_ALL=C awk -v pretty="$pretty" '
           BEGIN { split("K M G T P", units, " ") }
@@ -250,36 +269,29 @@ ports() {
   elif (( $+commands[lsof] )); then lsof -nP -iTCP -sTCP:LISTEN
   else print -u2 'ports: ss or lsof required'; return 127; fi
 }
-# List matching paths; optional fd/fdfind only accelerates discovery.
+# Search entry names and literal file contents, with optional native accelerators.
 _find_paths() (
   set -o pipefail
-  local kind=$1 pattern root finder=''
-  shift
-  if (( $# > 2 )); then
-    printf 'usage: f %s [pattern] [root]\n' "$([[ $kind == f ]] && printf file || printf dir)" >&2
-    return 2
-  fi
-  pattern=${1:-}
-  root=${2:-.}
+  local kind=$1 pattern=$2 root=$3 finder=''
+  local -a types
   root=$(builtin cd -- "$root" >/dev/null && pwd -P) || return 1
   if command -v fd >/dev/null 2>&1; then finder=fd
   elif command -v fdfind >/dev/null 2>&1; then finder=fdfind; fi
   if [[ -n $finder ]]; then
-    command "$finder" --hidden --no-ignore --exclude .git --ignore-case --fixed-strings --color never --type "$kind" -- "$pattern" "$root" | sed 's:/$::'
+    if [[ $kind == both ]]; then types=(--type f --type d)
+    else types=(--type "$kind"); fi
+    command "$finder" --hidden --no-ignore --exclude .git --ignore-case --fixed-strings --color never "${types[@]}" -- "$pattern" "$root" | sed 's:/$::'
   else
     # Escape find's glob metacharacters; the user supplies a literal substring.
     pattern=$(printf '%s' "$pattern" | sed 's/[][\*?\\]/\\&/g') || return 1
-    command find "$root" -mindepth 1 -name .git -prune -o -type "$kind" -iname "*$pattern*" -print
+    if [[ $kind == both ]]; then types=(\( -type f -o -type d \))
+    else types=(-type "$kind"); fi
+    command find "$root" -mindepth 1 -name .git -prune -o "${types[@]}" -iname "*$pattern*" -print
   fi
 )
 
-# Search literal text; prefer ripgrep, otherwise use native grep.
 _find_text() {
-  if (( $# < 1 || $# > 2 )) || [[ -z $1 || $1 == *$'\n'* ]]; then
-    printf 'usage: f txt pattern [root] (nonempty, single-line pattern)\n' >&2
-    return 2
-  fi
-  local pattern=$1 root=${2:-.}
+  local pattern=$1 root=$2
   if command -v rg >/dev/null 2>&1; then
     command rg --no-config --no-heading -inHF --hidden --no-ignore \
       --glob '!.git' --color=auto -- "$pattern" "$root"
@@ -289,16 +301,58 @@ _find_text() {
   fi
 }
 
-# Find recursively by entry name or literal text.
+_f_usage() {
+  printf '%s\n' 'usage: f [-fdt] pattern [root]' \
+    '  -f  Search file names' '  -d  Search directory names' \
+    '  -t  Search file contents' '  -h  Show help' \
+    'Without flags, search all three. Combine flags as needed.'
+}
 f() {
-  local mode=${1-}
-  if (( $# )); then shift; fi
-  case $mode in
-    file) _find_paths f "$@" ;;
-    dir) _find_paths d "$@" ;;
-    txt) _find_text "$@" ;;
-    *) printf 'usage: f file|dir [pattern] [root]\n       f txt pattern [root]\n' >&2; return 2 ;;
-  esac
+  local files=0 dirs=0 contents=0 flags pattern root kind rc=0
+  while (( $# )); do
+    case $1 in
+      -h|--help) _f_usage; return 0 ;;
+      --) shift; break ;;
+      -?*)
+        flags=${1#-}
+        [[ $flags != *[!fdt]* ]] || { _f_usage >&2; return 2; }
+        [[ $flags == *f* ]] && files=1
+        [[ $flags == *d* ]] && dirs=1
+        [[ $flags == *t* ]] && contents=1 ;;
+      *) break ;;
+    esac
+    shift
+  done
+  (( $# >= 1 && $# <= 2 )) || { _f_usage >&2; return 2; }
+  if (( ! files && ! dirs && ! contents )); then files=1; dirs=1; contents=1; fi
+  pattern=$1
+  root=${2:-.}
+  if [[ $pattern == *$'\n'* ]] || { (( contents )) && [[ -z $pattern ]]; }; then
+    printf 'f: expected a single-line pattern (nonempty for content search)\n' >&2
+    return 2
+  fi
+  [[ $root == /* ]] || root=./$root
+  if (( files || dirs )); then
+    [[ -d $root ]] || { printf 'f: not a directory: %s\n' "$root" >&2; return 2; }
+    kind=f
+    if (( files && dirs )); then kind=both
+    elif (( dirs )); then kind=d; fi
+    if (( contents )); then printf '[Paths]\n'; fi
+    _find_paths "$kind" "$pattern" "$root" || rc=$?
+  elif [[ ! -f $root && ! -d $root ]]; then
+    printf 'f: not a file or directory: %s\n' "$root" >&2
+    return 2
+  fi
+  if (( contents )); then
+    if (( files || dirs )); then printf '\n[Contents]\n'; fi
+    if _find_text "$pattern" "$root"; then :
+    else
+      local result=$?
+      # No content matches is an ordinary completed search.
+      (( result == 1 )) || rc=$result
+    fi
+  fi
+  return "$rc"
 }
 
 bak() (

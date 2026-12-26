@@ -185,7 +185,7 @@ history across sessions. `h` lookups are omitted from the view;
 `Get-History` still provides native history.
 
 ```powershell
-f file
+f -f readme
 ports
 paths
 config status
@@ -194,23 +194,24 @@ config status
 The file helpers work without installing additional tools:
 
 ```powershell
-f file readme
-f dir config
-f txt 'connection refused' $HOME
-l dir
-l file
-l all
-l size $HOME
+f readme
+f -fd config
+f -t 'connection refused' $HOME
+l -d
+l -f
+l -a
+l -s $HOME
 c settings.json settings-copy.json
 Get-Content settings.json | gr timeout
 bak settings.json
 ```
 
-`f file` and `f dir` list matching paths; `f txt` searches file contents using a
-case-insensitive literal pattern and prints paths, line numbers and matching
-lines. It prefers ripgrep, falling back to native `Select-String` with a
-basic binary-file filter. The native `ft` (Format-Table) alias is left intact.
-`l` lists immediate entries, and `l size` summarizes logical file sizes,
+`f pattern` searches file names, directory names and literal file contents,
+case-insensitively. Use `-f`, `-d` and `-t` to select modes; flags can be
+combined. Content results use ripgrep or native `Select-String` with a basic
+binary-file filter. The native `ft` (Format-Table) alias is left intact.
+`l` lists immediate entries, `-a` includes hidden entries, `-d` or `-f`
+selects directories or files, and `l -s` summarizes logical file sizes,
 largest first. Listing modes preserve PowerShell objects and use native display.
 `c` uses recursive `Copy-Item` with confirmation. `gr` prefers `rg` or `grep`
 for case-insensitive regex filtering (extended regex with grep), or uses native `Select-String` for basic
