@@ -127,7 +127,7 @@ Close PowerShell and open `pwsh` normally (without `-NoProfile`). Confirm that
 the custom prompt appears and the helpers are available:
 
 ```powershell
-Get-Command config, mkcd, ff, fdir, ft, bak, ports, path_entries
+Get-Command config, mkcd, f, l, bak, ports, path_entries
 config status
 ```
 
@@ -181,7 +181,7 @@ history across sessions. `h` lookups are omitted from the view;
 `Get-History` still provides native history.
 
 ```powershell
-ff
+f -f readme
 ports
 path_entries
 config status
@@ -190,17 +190,27 @@ config status
 The file helpers work without installing additional tools:
 
 ```powershell
-ff readme
-fdir config
-ft 'connection refused' $HOME
+f readme
+f -fd config
+f -t 'connection refused' $HOME
+l -d
+l -f
+l -a
+l -l
+l -lad
+l -lf
+l -s $HOME
 bak settings.json
 ```
 
-`ff` and `fdir` list matching paths; `ft` searches file contents using a
-case-insensitive literal pattern and prints paths, line numbers and matching
-lines. It prefers ripgrep, falling back to native `Select-String` with a
-basic binary-file filter. Use `Format-Table` by name: the profile repurposes
-its built-in `ft` alias. `bak` copies one existing file to a timestamped
+`f pattern` searches file names, directory names and literal file contents,
+case-insensitively. Use `-f`, `-d` and `-t` to select modes; flags can be
+combined. Content results use ripgrep or native `Select-String` with a basic
+binary-file filter. The native `ft` (Format-Table) alias is left intact.
+`l` lists immediate entries, `-a` includes hidden entries, `-d` or `-f`
+selects directories or files. `-l` shows a native metadata table and can be
+combined with `-a`, `-d` or `-f`; `ll` and `la` expand to `l -l` and `l -la`.
+`l -s` summarizes logical file sizes. `bak` copies one existing file to a timestamped
 backup beside it. None of these helpers changes the current location.
 
 The profile provides `g`, `gs`, `gl` and `gb`, matching Bash and Zsh.

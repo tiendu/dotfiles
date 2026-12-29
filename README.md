@@ -56,7 +56,7 @@ Copying these two lines into a shell preserves executable input. The `#` is a
 comment marker, not a root indicator. Bash/Zsh show the failed exit code and
 PowerShell shows `[!]`.
 
-`ff`, `fdir`, `ft`, `bak`, `h`, `config`, `mkcd`, `extract`, `watch`, `ports`,
+`f`, `l`, `bak`, `h`, `config`, `mkcd`, `extract`, `watch`, `ports`,
 `path_entries`, `clipcopy`, `clippaste` and `sysinfo` remain available. `sysinfo`
 uses native utilities instead of custom gauges. `watch` on Unix accepts a
 command and arguments, or `-n seconds`; use `watch sh -c 'pipeline'` for pipelines.
@@ -120,21 +120,6 @@ git config --global --fixed-value --unset-all include.path '~/.config/git/defaul
 ```
 
 
-## Smoke test
-
-From an ordinary repository clone (not the bare Git directory), run:
-
-```sh
-sh tests/smoke.sh
-```
-
-This uses a temporary home, test Git repository and private tmux socket. It
-checks installed runtimes and reports missing optional tools as skips. Bash,
-Zsh, Vim, Neovim and tmux are exercised when available; PowerShell is parsed
-without loading the profile. On Windows, run the shell test from Git Bash or
-check the PowerShell profile separately. Interactive keyboard and terminal
-behavior still needs a manual check on each platform.
-
 ## Helper reference
 
 - `h [pattern]`: show the latest 15 unique commands (or matching commands),
@@ -146,23 +131,40 @@ behavior still needs a manual check on each platform.
   for persistent PSReadLine history. The helper does not rewrite history;
   `h` lookups themselves are omitted from the view. Native
   `history`/`Get-History` remain available; IDs can change or expire.
-- `ff [pattern] [root]` and `fdir [pattern] [root]`: list matching file and
-  directory paths, one per line. Search the current directory by default;
-  use `ff nginx /etc`, `fdir config`, or `ff "" /etc` to list all files there.
-  Matching is a case-insensitive literal substring of the entry name. Hidden
-  and ignored entries are included except `.git`; symlinks are not followed.
-  Prefer `fd` or Debian/Ubuntu's `fdfind`, then native `find` on Unix or
-  PowerShell filesystem traversal. No editor, directory change or fzf needed.
-  Output is intended for ordinary filenames (embedded newlines are ambiguous).
-- `ft pattern [root]`: recursively search file contents for a nonempty,
-  case-insensitive literal string, with filenames and line numbers. Defaults to
-  the current directory; use `ft "connection refused" /var/log` or `ft TODO`.
-  Hidden and ignored files are included; `.git` entries below the root are
-  excluded. Prefer `rg`, then `grep` on Unix or native `Select-String` in
-  PowerShell. Binary detection and output colors depend on the backend; the
-  PowerShell fallback skips files with NUL bytes in the first 8 KiB.
-  PowerShell's `ft` alias is repurposed; use `Format-Table` by name instead.
-  Use `grep` or `rg` directly for regular expressions, pipes and advanced flags.
+- `f [-fdt] pattern [root]`: search file names, directory names and file
+  contents recursively, case-insensitively, using a literal substring.
+  Without flags, search all three and show separate `[Paths]` and
+  `[Contents]` sections. Use `-f` for file names, `-d` for directory
+  names and `-t` for file contents; combine flags (e.g. `-fd` or `-ft`).
+  Examples: `f readme`, `f -fd nginx /etc`, `f -t "connection refused" /var/log`.
+  Use `f -f "" /etc` to list all file paths. Content searches require a
+  nonempty single-line pattern. The root defaults to the current directory;
+  `-t` alone also accepts a file. Single-section searches have no headings.
+  Hidden and ignored entries are included except `.git`; directory symlinks
+  are not followed during traversal. Prefer `fd`/`fdfind` for names and
+  `rg` for contents, with native `find`/`grep` or PowerShell fallbacks.
+  Content results show path, line number and matching text. Binary detection
+  depends on the backend; the PowerShell fallback skips NUL bytes in the
+  first 8 KiB. Use native `grep` or `rg` for regex and advanced matching.
+  PowerShell's native `ft` (Format-Table) alias is left intact.
+  Use `-h` for help and `--` before a pattern starting with a dash.
+- `l [-al] [-d|-f|-s] [root]`: list immediate entries, defaulting to the
+  current directory. `-a` includes hidden entries, `-d` lists directories,
+  `-f` lists regular files; combine `-a` with `-d` or `-f` (e.g. `l -ad`).
+  `-l` shows permissions/mode, timestamps, size and name in long format.
+  Combine it with `-a`, `-d` or `-f` (e.g. `l -lad`, `l -lf`).
+  `ll` and `la` are shortcuts for `l -l` and `l -la` respectively.
+  Directory and file modes exclude symlinks/reparse points.
+  `-s` cannot be combined with `-l` and measures each immediate entry
+  (including hidden entries), sorted
+  largest first. Directory sizes include descendants. Unix reports allocated
+  disk space, PowerShell reports logical file bytes without reparse-point
+  targets. Size measurement can be slow in large trees. On Unix terminals,
+  size output is aligned and file/directory lists use `column` if available;
+  piped output is tab-separated for size or one entry per line for names.
+  PowerShell preserves native objects for ordinary listing and size/name
+  objects for sizes; long format is a display-only native table. Use `-h` for help. Text output assumes ordinary filenames
+  without embedded newlines.
 - `bak file`: copy one regular file alongside the original using the suffix
   `.YYYYMMDD-HHMMSS.bak`. Preserve file metadata where supported. Reject
   directories and symlinks; refuse to overwrite a backup with the same timestamp.

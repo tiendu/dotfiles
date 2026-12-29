@@ -125,6 +125,29 @@ function ports {
     }
 }
 
+# Shared Unix-style short options for f and l (including grouped flags).
+function Get-DotfileFlags {
+    param([object[]]$Arguments, [string]$Allowed, [string]$Usage)
+    $flags = ''
+    $operands = [Collections.Generic.List[string]]::new()
+    $options = $true
+    foreach ($argument in $Arguments) {
+        $arg = [string]$argument
+        if ($options -and $arg -ceq '--') { $options = $false; continue }
+        if ($options -and $arg -cin @('-h', '--help')) {
+            return @{ Help = $true; Flags = ''; Operands = @() }
+        }
+        if ($options -and $arg.StartsWith('-') -and $arg.Length -gt 1) {
+            if ($arg.Substring(1) -cmatch "[^$Allowed]") { throw $Usage }
+            $flags += $arg.Substring(1)
+        } else {
+            $options = $false
+            $operands.Add($arg)
+        }
+    }
+    @{ Help = $false; Flags = $flags; Operands = @($operands.ToArray()) }
+}
+
 # List matching paths; optional fd/fdfind only accelerates discovery.
 function Find-DotfilePaths {
     param([string]$Kind, [string]$Pattern = '', [string]$Root = '.')
@@ -133,7 +156,8 @@ function Find-DotfilePaths {
     $finder = Get-Command fd, fdfind -CommandType Application -ErrorAction SilentlyContinue | Select-Object -First 1
     if ($finder) {
         $matchArgs = if ($Pattern.Length) { @("--fixed-strings", "--", $Pattern) } else { @("--", ".") }
-        & $finder.Source --hidden --no-ignore --exclude .git --ignore-case --color never --type $Kind @matchArgs $rootItem.FullName |
+        $types = if ($Kind -eq 'both') { @('--type', 'f', '--type', 'd') } else { @('--type', $Kind) }
+        & $finder.Source --hidden --no-ignore --exclude .git --ignore-case --color never @types @matchArgs $rootItem.FullName |
             ForEach-Object { $_.TrimEnd([char[]]@('/', '\')) }
         if ($LASTEXITCODE -ne 0) { throw "File discovery failed: $LASTEXITCODE" }
         return
@@ -146,7 +170,7 @@ function Find-DotfilePaths {
         foreach ($item in Get-ChildItem -LiteralPath $dir -Force -ErrorAction Continue) {
             if ($item.Name -ceq '.git' -or ($item.Attributes -band [IO.FileAttributes]::ReparsePoint)) { continue }
             if ($item.PSIsContainer) { $pending.Push($item.FullName) }
-            if (($Kind -eq 'd') -eq $item.PSIsContainer -and
+            if (($Kind -eq 'both' -or ($Kind -eq 'd') -eq $item.PSIsContainer) -and
                 $item.Name.IndexOf($Pattern, [StringComparison]::OrdinalIgnoreCase) -ge 0) {
                 $item.FullName
             }
@@ -154,23 +178,45 @@ function Find-DotfilePaths {
     }
 }
 
-function ff {
-    param([string]$Pattern = '', [string]$Root = '.')
-    if ($args.Count) { throw 'usage: ff [pattern] [root]' }
-    Find-DotfilePaths f $Pattern $Root
+function f {
+    $usage = 'usage: f [-fdt] pattern [root]'
+    $parsed = Get-DotfileFlags -Arguments $args -Allowed 'fdt' -Usage $usage
+    if ($parsed.Help) {
+        $usage
+        '  -f  Search file names'
+        '  -d  Search directory names'
+        '  -t  Search file contents'
+        '  -h  Show help'
+        'Without flags, search all three. Combine flags as needed.'
+        return
+    }
+    if ($parsed.Operands.Count -lt 1 -or $parsed.Operands.Count -gt 2) { throw $usage }
+    $flags = if ($parsed.Flags) { $parsed.Flags } else { 'fdt' }
+    $files = $flags.Contains('f')
+    $dirs = $flags.Contains('d')
+    $contents = $flags.Contains('t')
+    $pattern = $parsed.Operands[0]
+    $root = if ($parsed.Operands.Count -eq 2 -and $parsed.Operands[1]) { $parsed.Operands[1] } else { '.' }
+    if ($pattern.Contains("`n") -or ($contents -and -not $pattern)) {
+        throw 'f: expected a single-line pattern (nonempty for content search)'
+    }
+    $rootItem = Get-Item -LiteralPath $root -Force -ErrorAction Stop
+    if ($files -or $dirs) {
+        if (-not ($rootItem -is [IO.DirectoryInfo])) { throw "f: not a directory: $root" }
+        $kind = if ($files -and $dirs) { 'both' } elseif ($dirs) { 'd' } else { 'f' }
+        if ($contents) { '[Paths]' }
+        Find-DotfilePaths $kind $pattern $root
+    }
+    if ($contents) {
+        if ($files -or $dirs) { ''; '[Contents]' }
+        Find-DotfileText $pattern $root
+    }
 }
 
-function fdir {
-    param([string]$Pattern = '', [string]$Root = '.')
-    if ($args.Count) { throw 'usage: fdir [pattern] [root]' }
-    Find-DotfilePaths d $Pattern $Root
-}
-
-# ft is the short text-search command; Format-Table remains available by name.
 function Find-DotfileText {
     param([string]$Pattern, [string]$Root = '.')
     if (-not $Pattern -or $Pattern.Contains("`n") -or $args.Count) {
-        throw 'usage: ft pattern [root] (nonempty, single-line pattern)'
+        throw 'usage: f -t pattern [root] (nonempty, single-line pattern)'
     }
     $rootItem = Get-Item -LiteralPath $Root -Force -ErrorAction Stop
     if (-not ($rootItem -is [IO.FileSystemInfo])) { throw 'Expected a filesystem path' }
@@ -201,7 +247,6 @@ function Find-DotfileText {
         } catch { Write-Error -ErrorRecord $_ -ErrorAction Continue }
     }
 }
-Set-Alias -Name ft -Value Find-DotfileText -Scope Global -Force
 
 function bak {
     param([string]$Path)
@@ -216,8 +261,61 @@ function bak {
 }
 
 
-function ll { Get-ChildItem @args }
-function la { Get-ChildItem -Force @args }
+# List immediate entries; long format is display-only, default returns native objects.
+function l {
+    $usage = 'usage: l [-al] [-d|-f|-s] [root]'
+    $parsed = Get-DotfileFlags -Arguments $args -Allowed 'adfls' -Usage $usage
+    if ($parsed.Help) {
+        $usage
+        '  -a  Include hidden entries'
+        '  -d  Directories only'
+        '  -f  Regular files only'
+        '  -l  Long listing (metadata table)'
+        '  -s  Sort by logical file size (including hidden; not with -l)'
+        '  -h  Show help'
+        return
+    }
+    if ($parsed.Operands.Count -gt 1) { throw $usage }
+    $flags = $parsed.Flags
+    $modes = @(@('d', 'f', 's') | Where-Object { $flags.Contains($_) })
+    if ($modes.Count -gt 1) { throw $usage }
+    $kind = if ($modes.Count) { $modes[0] } else { 'list' }
+    $all = $flags.Contains('a')
+    $long = $flags.Contains('l')
+    if ($kind -eq 's' -and $long) { throw $usage }
+    $root = if ($parsed.Operands.Count -eq 1 -and $parsed.Operands[0]) { $parsed.Operands[0] } else { '.' }
+    $rootItem = Get-Item -LiteralPath $root -Force -ErrorAction Stop
+    if (-not ($rootItem -is [IO.DirectoryInfo])) { throw 'Expected a filesystem directory' }
+    $rootPath = $rootItem.FullName
+    if ($kind -ne 's') {
+        $items = switch -CaseSensitive ($kind) {
+            list { Get-ChildItem -LiteralPath $rootPath -Force:$all }
+            d    { Get-ChildItem -LiteralPath $rootPath -Force:$all -Directory | Where-Object { -not ($_.Attributes -band [IO.FileAttributes]::ReparsePoint) } }
+            f    { Get-ChildItem -LiteralPath $rootPath -Force:$all -File | Where-Object { -not ($_.Attributes -band [IO.FileAttributes]::ReparsePoint) } }
+        }
+        if ($long) { $items | Format-Table Mode, LastWriteTime, Length, Name -AutoSize }
+        else { $items }
+        return
+    }
+    Get-ChildItem -LiteralPath $rootPath -Force | ForEach-Object {
+        $item = $_
+        $bytes = if ($item.Attributes -band [IO.FileAttributes]::ReparsePoint) { 0 }
+        elseif ($item.PSIsContainer) {
+            (Get-ChildItem -LiteralPath $item.FullName -Recurse -Force -File -ErrorAction Stop |
+                Where-Object { -not ($_.Attributes -band [IO.FileAttributes]::ReparsePoint) } |
+                Measure-Object -Property Length -Sum).Sum
+        } else { $item.Length }
+        $bytes = [long]$bytes
+        $value = [double]$bytes
+        $units = @('B', 'K', 'M', 'G', 'T', 'P')
+        $i = 0
+        while ($value -ge 1024 -and $i -lt ($units.Count - 1)) { $value /= 1024; $i++ }
+        [pscustomobject]@{ Size = ('{0:0.#}{1}' -f $value, $units[$i]); Name = $item.Name; Bytes = $bytes }
+    } | Sort-Object Bytes -Descending | Select-Object Size, Name
+}
+
+function ll { l -l @args }
+function la { l -la @args }
 
 function sysinfo {
     Get-Uptime
