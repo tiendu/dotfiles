@@ -134,7 +134,7 @@ config status
 ## 5. Optional tools
 
 Install only the tools you actually use. The profile works without them.
-`ll`/`la` use eza when present; `ls` remains native. zoxide is initialized
+`ll`/`la` are shortcuts for `l -l`/`l -la`; `ls` remains native. zoxide is initialized
 when installed; fzf is available as a standalone CLI. `DOTFILES_PLAIN=1`
 skips optional shell integrations; set `$env:DOTFILES_PLAIN = '1'` before
 starting a fresh `pwsh`.
@@ -200,6 +200,9 @@ f -t 'connection refused' $HOME
 l -d
 l -f
 l -a
+l -l
+l -lad
+l -lf
 l -s $HOME
 c settings.json settings-copy.json
 Get-Content settings.json | gr timeout
@@ -211,8 +214,10 @@ case-insensitively. Use `-f`, `-d` and `-t` to select modes; flags can be
 combined. Content results use ripgrep or native `Select-String` with a basic
 binary-file filter. The native `ft` (Format-Table) alias is left intact.
 `l` lists immediate entries, `-a` includes hidden entries, `-d` or `-f`
-selects directories or files, and `l -s` summarizes logical file sizes,
-largest first. Listing modes preserve PowerShell objects and use native display.
+selects directories or files. `-l` shows a native metadata table and can be
+combined with `-a`, `-d` or `-f`; `ll` and `la` expand to `l -l` and `l -la`.
+`l -s` summarizes logical file sizes,
+largest first. Ordinary listing modes preserve PowerShell objects; long mode is display-only.
 `c` uses recursive `Copy-Item` with confirmation. `gr` prefers `rg` or `grep`
 for case-insensitive regex filtering (extended regex with grep), or uses native `Select-String` for basic
 pattern matching when neither is installed.

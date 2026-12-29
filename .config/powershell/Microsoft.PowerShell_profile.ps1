@@ -287,16 +287,17 @@ function bak {
 }
 
 
-# List immediate entries; preserve native PowerShell objects except for size views.
+# List immediate entries; long format is display-only, default returns native objects.
 function l {
-    $usage = 'usage: l [-a] [-d|-f|-s] [root]'
-    $parsed = Get-DotfileFlags -Arguments $args -Allowed 'adfs' -Usage $usage
+    $usage = 'usage: l [-al] [-d|-f|-s] [root]'
+    $parsed = Get-DotfileFlags -Arguments $args -Allowed 'adfls' -Usage $usage
     if ($parsed.Help) {
         $usage
         '  -a  Include hidden entries'
         '  -d  Directories only'
         '  -f  Regular files only'
-        '  -s  Sort by logical file size (including hidden)'
+        '  -l  Long listing (metadata table)'
+        '  -s  Sort by logical file size (including hidden; not with -l)'
         '  -h  Show help'
         return
     }
@@ -306,42 +307,42 @@ function l {
     if ($modes.Count -gt 1) { throw $usage }
     $kind = if ($modes.Count) { $modes[0] } else { 'list' }
     $all = $flags.Contains('a')
+    $long = $flags.Contains('l')
+    if ($kind -eq 's' -and $long) { throw $usage }
     $root = if ($parsed.Operands.Count -eq 1 -and $parsed.Operands[0]) { $parsed.Operands[0] } else { '.' }
     $rootItem = Get-Item -LiteralPath $root -Force -ErrorAction Stop
     if (-not ($rootItem -is [IO.DirectoryInfo])) { throw 'Expected a filesystem directory' }
     $rootPath = $rootItem.FullName
-    switch -CaseSensitive ($kind) {
-        list { Get-ChildItem -LiteralPath $rootPath -Force:$all }
-        d    { Get-ChildItem -LiteralPath $rootPath -Force:$all -Directory | Where-Object { -not ($_.Attributes -band [IO.FileAttributes]::ReparsePoint) } }
-        f    { Get-ChildItem -LiteralPath $rootPath -Force:$all -File | Where-Object { -not ($_.Attributes -band [IO.FileAttributes]::ReparsePoint) } }
-        s    {
-            Get-ChildItem -LiteralPath $rootPath -Force | ForEach-Object {
-                $item = $_
-                $bytes = if ($item.Attributes -band [IO.FileAttributes]::ReparsePoint) { 0 }
-                elseif ($item.PSIsContainer) {
-                    (Get-ChildItem -LiteralPath $item.FullName -Recurse -Force -File -ErrorAction Stop |
-                        Where-Object { -not ($_.Attributes -band [IO.FileAttributes]::ReparsePoint) } |
-                        Measure-Object -Property Length -Sum).Sum
-                } else { $item.Length }
-                $bytes = [long]$bytes
-                $value = [double]$bytes
-                $units = @('B', 'K', 'M', 'G', 'T', 'P')
-                $i = 0
-                while ($value -ge 1024 -and $i -lt ($units.Count - 1)) { $value /= 1024; $i++ }
-                [pscustomobject]@{ Size = ('{0:0.#}{1}' -f $value, $units[$i]); Name = $item.Name; Bytes = $bytes }
-            } | Sort-Object Bytes -Descending | Select-Object Size, Name
+    if ($kind -ne 's') {
+        $items = switch -CaseSensitive ($kind) {
+            list { Get-ChildItem -LiteralPath $rootPath -Force:$all }
+            d    { Get-ChildItem -LiteralPath $rootPath -Force:$all -Directory | Where-Object { -not ($_.Attributes -band [IO.FileAttributes]::ReparsePoint) } }
+            f    { Get-ChildItem -LiteralPath $rootPath -Force:$all -File | Where-Object { -not ($_.Attributes -band [IO.FileAttributes]::ReparsePoint) } }
         }
+        if ($long) { $items | Format-Table Mode, LastWriteTime, Length, Name -AutoSize }
+        else { $items }
+        return
     }
+    Get-ChildItem -LiteralPath $rootPath -Force | ForEach-Object {
+        $item = $_
+        $bytes = if ($item.Attributes -band [IO.FileAttributes]::ReparsePoint) { 0 }
+        elseif ($item.PSIsContainer) {
+            (Get-ChildItem -LiteralPath $item.FullName -Recurse -Force -File -ErrorAction Stop |
+                Where-Object { -not ($_.Attributes -band [IO.FileAttributes]::ReparsePoint) } |
+                Measure-Object -Property Length -Sum).Sum
+        } else { $item.Length }
+        $bytes = [long]$bytes
+        $value = [double]$bytes
+        $units = @('B', 'K', 'M', 'G', 'T', 'P')
+        $i = 0
+        while ($value -ge 1024 -and $i -lt ($units.Count - 1)) { $value /= 1024; $i++ }
+        [pscustomobject]@{ Size = ('{0:0.#}{1}' -f $value, $units[$i]); Name = $item.Name; Bytes = $bytes }
+    } | Sort-Object Bytes -Descending | Select-Object Size, Name
 }
 
-# Keep PowerShell's ls alias object-producing; only ll/la opt into eza.
-if ($env:DOTFILES_PLAIN -ne '1' -and (Get-Command eza -CommandType Application -ErrorAction SilentlyContinue)) {
-    function ll { & eza -l @args }
-    function la { & eza -la @args }
-} else {
-    function ll { Get-ChildItem @args }
-    function la { Get-ChildItem -Force @args }
-}
+# Keep PowerShell's ls alias object-producing.
+function ll { l -l @args }
+function la { l -la @args }
 if ($env:DOTFILES_PLAIN -ne '1' -and (Get-Command zoxide -CommandType Application -ErrorAction SilentlyContinue)) {
     $zoxideInit = & zoxide init powershell | Out-String
     if ($LASTEXITCODE -eq 0) { Invoke-Expression $zoxideInit }

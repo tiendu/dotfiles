@@ -24,10 +24,11 @@ shells must source `.bashrc`. See [Windows setup](docs/windows.md).
 
 The optional tools are `eza`, `zoxide`, `fzf` (0.48+ shell integration), `fd`,
 `ripgrep`, `bat`, `jq`, Neovim and tmux. Install the tools independently.
-`ls` remains native in every shell. Bash/Zsh use eza for `ll`, `la`, `tree`
-when present; otherwise `ll` and `la` use `ls -lh` and `ls -lah`, and `tree`
-is available only if installed separately. PowerShell retains its
-object-producing `ls`; `ll`/`la` use eza when present. zoxide provides `z`;
+`ls` remains native in every shell. `ll` and `la` are shortcuts for
+`l -l` and `l -la`. Bash/Zsh use eza for long listings when present
+(unless `DOTFILES_PLAIN=1`), otherwise `ls -lh`. The `tree` shortcut uses
+eza when present. PowerShell uses a native metadata table for long listings
+and retains its object-producing `ls`. zoxide provides `z`;
 without it, use `cd`. fzf enables its native file/directory bindings on Bash/Zsh
 while Ctrl+R retains native history search in insert mode. On PowerShell fzf
 is a standalone CLI.
@@ -164,18 +165,22 @@ git config --global --fixed-value --unset-all include.path '~/.config/git/defaul
   first 8 KiB. Use native `grep` or `rg` for regex and advanced matching.
   PowerShell's native `ft` (Format-Table) alias is left intact.
   Use `-h` for help and `--` before a pattern starting with a dash.
-- `l [-a] [-d|-f|-s] [root]`: list immediate entries, defaulting to the
+- `l [-al] [-d|-f|-s] [root]`: list immediate entries, defaulting to the
   current directory. `-a` includes hidden entries, `-d` lists directories,
   `-f` lists regular files; combine `-a` with `-d` or `-f` (e.g. `l -ad`).
+  `-l` shows permissions/mode, timestamps, size and name in long format.
+  Combine it with `-a`, `-d` or `-f` (e.g. `l -lad`, `l -lf`).
+  `ll` and `la` are shortcuts for `l -l` and `l -la` respectively.
   Directory and file modes exclude symlinks/reparse points.
-  `-s` measures each immediate entry (including hidden entries), sorted
+  `-s` cannot be combined with `-l` and measures each immediate entry
+  (including hidden entries), sorted
   largest first. Directory sizes include descendants. Unix reports allocated
   disk space, PowerShell reports logical file bytes without reparse-point
   targets. Size measurement can be slow in large trees. On Unix terminals,
   size output is aligned and file/directory lists use `column` if available;
   piped output is tab-separated for size or one entry per line for names.
-  PowerShell preserves native objects for listing and size/name objects
-  for sizes. Use `-h` for help. Text output assumes ordinary filenames
+  PowerShell preserves native objects for ordinary listing and size/name
+  objects for sizes; long format is a display-only native table. Use `-h` for help. Text output assumes ordinary filenames
   without embedded newlines.
 - `gr pattern [file ...]`: case-insensitive regex filter for pipelines and files.
   For example, `ps aux | gr python` or `gr -v error log.txt`.

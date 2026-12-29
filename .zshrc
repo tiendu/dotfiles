@@ -184,23 +184,23 @@ zstyle ':completion:*' menu select
 zstyle ':completion:*' matcher-list '' 'm:{a-zA-Z}={A-Za-z}'
 # Keep ls native; only convenience aliases opt into eza.
 unalias ls f l 2>/dev/null || :
+alias ll='l -l' la='l -la'
 if [[ ${DOTFILES_PLAIN:-0} != 1 ]] && command -v eza >/dev/null 2>&1; then
-  alias ll='eza -l' la='eza -la' tree='eza --tree --level=3'
-else
-  alias ll='ls -lh' la='ls -lah'
+  alias tree='eza --tree --level=3'
 fi
 
 # List immediate entries; size includes hidden entries and allocated space.
 _l_usage() {
-  printf '%s\n' 'usage: l [-a] [-d|-f|-s] [root]' \
+  printf '%s\n' 'usage: l [-al] [-d|-f|-s] [root]' \
     '  -a  Include hidden entries' '  -d  Directories only' \
-    '  -f  Regular files only' '  -s  Sort by allocated size (including hidden)' \
+    '  -f  Regular files only' '  -l  Long listing (metadata)' \
+    '  -s  Sort by allocated size (including hidden; not with -l)' \
     '  -h  Show help'
 }
 l() (
   set -o pipefail
-  local mode=list root pretty=0 all=0 flags flag
-  local -a hidden=()
+  local mode=list root pretty=0 all=0 long=0 flags flag
+  local -a hidden=() detail=()
   [[ -t 1 ]] && pretty=1
   while (( $# )); do
     case $1 in
@@ -208,11 +208,12 @@ l() (
       --) shift; break ;;
       -?*)
         flags=${1#-}
-        [[ $flags != *[!adfs]* ]] || { _l_usage >&2; return 2; }
+        [[ $flags != *[!adfls]* ]] || { _l_usage >&2; return 2; }
         while [[ -n $flags ]]; do
           flag=${flags:0:1}; flags=${flags:1}
           case $flag in
             a) all=1 ;;
+            l) long=1 ;;
             d|f|s)
               [[ $mode == list || $mode == "$flag" ]] || { _l_usage >&2; return 2; }
               mode=$flag ;;
@@ -222,14 +223,30 @@ l() (
     esac
     shift
   done
-  (( $# <= 1 )) || { _l_usage >&2; return 2; }
+  (( $# <= 1 )) && [[ $mode != s || $long == 0 ]] || { _l_usage >&2; return 2; }
   root=${1:-.}
   [[ $root == /* ]] || root=./$root
   builtin cd -- "$root" >/dev/null || return 1
+  if (( long )); then
+    detail=(ls -lh)
+    if [[ ${DOTFILES_PLAIN:-0} != 1 ]] && command -v eza >/dev/null 2>&1; then
+      detail=(eza -lh)
+    fi
+    if (( all )); then detail+=(-A); fi
+  fi
   case $mode in
-    list) if (( all )); then command ls -A; else command ls; fi ;;
+    list)
+      if (( long )); then command "${detail[@]}"
+      elif (( all )); then command ls -A
+      else command ls; fi ;;
     d|f)
       (( all )) || hidden=('!' -name '.*')
+      if (( long )); then
+        # List the matching entries themselves, not their contents.
+        command find . -mindepth 1 -maxdepth 1 "${hidden[@]}" -type "$mode" \
+          -exec "${detail[@]}" -d -- {} +
+        return
+      fi
       command find . -mindepth 1 -maxdepth 1 "${hidden[@]}" -type "$mode" -print |
         sed 's|^\./||' | LC_ALL=C sort | {
           if [[ $pretty == 1 ]] && command -v column >/dev/null 2>&1; then
