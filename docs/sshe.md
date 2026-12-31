@@ -29,8 +29,10 @@ may lack some Vim features. The SSH host must support a PTY for interactive use.
 The script copies only `~/.bashrc` and `~/.vimrc` (or those in
 `SSHE_CONFIG_ROOT`), appending session overrides. It starts Bash without the
 remote login profile, retains the real remote HOME and working directory,
-uses a session-specific history and Vim state directory, and keeps the SSH
-private key local. Interactive `e`, `vim`, `nvim`, and Vim-compatible `vi`
+uses the remote account's `~/.bash_history` in append mode without history
+filtering, keeps Vim state in the session directory, and keeps the SSH
+private key local. Existing history-size settings still apply. Bash history
+is not a substitute for system-level audit logging. Interactive `e`, `vim`, `nvim`, and Vim-compatible `vi`
 use the transferred Vim configuration when available. External programs
 invoking the native `$EDITOR` executable use remote editor defaults.
 It does not start tmux, ship Zsh, install software, or
