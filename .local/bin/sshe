@@ -78,6 +78,13 @@ let &backupdir = $SSHE_DIR . '/undo//'
 VIM
 cat >> "$work/.bashrc" <<'BASH'
 
+# Keep remote Bash history persistent. Append rather than replace it, and
+# do not filter commands or discard duplicates in this session.
+HISTFILE="$HOME/.bash_history"
+HISTCONTROL=
+HISTIGNORE=
+shopt -s histappend
+
 # Interactive editor helpers; no executable wrappers or PATH overrides.
 if command -v vim >/dev/null; then
   vim() { command vim -u "$SSHE_DIR/.vimrc" -i NONE "$@"; }
@@ -125,7 +132,7 @@ trap "exit 129" HUP
 trap "exit 143" TERM
 chmod 700 "$SSHE_DIR"
 [[ -f $SSHE_DIR/.bashrc && -f $SSHE_DIR/.vimrc ]] || exit 1
-export HISTFILE="$SSHE_DIR/history" INPUTRC=/dev/null _ZO_DATA_DIR="$SSHE_DIR/zoxide"
+export HISTFILE="$HOME/.bash_history" INPUTRC=/dev/null _ZO_DATA_DIR="$SSHE_DIR/zoxide"
 mkdir -p "$SSHE_DIR/undo" "$SSHE_DIR/zoxide"
 if command -v infocmp >/dev/null 2>&1 && ! infocmp "${TERM:-dumb}" >/dev/null 2>&1; then
   for term in screen-256color xterm-256color xterm dumb; do
